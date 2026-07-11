@@ -20,54 +20,140 @@ def _trim_text(text, limit=18000):
     return text[:limit]
 
 
-def _sentences(text, limit=8):
+def _extract_definitions(text):
+    if not text:
+        return []
+    lines = text.split("\n")
+    defs = []
+    for line in lines:
+        line = line.strip()
+        if len(line) < 15:
+            continue
+        # Match term: description or term - description
+        match = re.match(r"^([^:\-\n\t]{3,40})\s*[:\-]\s*(.+)$", line)
+        if match:
+            term = match.group(1).strip()
+            desc = match.group(2).strip()
+            # Exclude full sentences starting with common verbs/articles to focus on noun terms
+            words = term.split()
+            if len(words) <= 6 and not any(w in term.lower() for w in ["is", "are", "the", "were", "was", "how"]):
+                defs.append((term, desc))
+    return defs
+
+
+def _sentences(text, limit=12):
     parts = re.split(r"(?<=[.!?])\s+", text.strip())
-    return [part.strip() for part in parts if part.strip()][:limit]
+    return [part.strip() for part in parts if len(part.strip()) > 15][:limit]
 
 
 def _fallback_summary(text, language):
-    sentences = _sentences(text, 8)
-    if not sentences:
-        return "No readable text was found in this document."
-
+    defs = _extract_definitions(text)
     heading = "Smart Summary" if language == "en" else "សេចក្តីសង្ខេប"
-    bullets = "\n".join(f"- {sentence}" for sentence in sentences)
-    return f"{heading}\n\n{bullets}"
+    summary_parts = []
+    
+    # Try to extract headers/chapter title from top lines
+    sections = []
+    for line in text.split("\n")[:40]:
+        line = line.strip()
+        if re.match(r"^(Chapter|Section|Unit|Part|Module)\s+\d+.*$", line, re.IGNORECASE) or (len(line) < 60 and line.isupper() and len(line) > 5):
+            sections.append(line)
+            
+    if sections:
+        sec_title = " / ".join(sections[:3])
+        summary_parts.append(f"### 📖 {sec_title}\n")
+        
+    if defs:
+        summary_parts.append("#### 🔑 Key Concepts & Definitions")
+        for term, desc in defs[:20]:
+            summary_parts.append(f"- **{term}**: {desc}")
+    else:
+        # Fallback to general sentences
+        sentences = _sentences(text, 15)
+        summary_parts.append("#### 📝 Core Study Points")
+        for sentence in sentences:
+            summary_parts.append(f"- {sentence}")
+            
+    # Include sentences with educational impact
+    important_sentences = []
+    all_sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    for s in all_sentences:
+        s = s.strip()
+        if any(w in s.lower() for w in ["important", "consequence", "theory", "development", "process", "result", "benefit"]):
+            if 35 < len(s) < 250:
+                important_sentences.append(s)
+                if len(important_sentences) >= 8:
+                    break
+                    
+    if important_sentences:
+        summary_parts.append("\n#### 💡 Core Learning Insights")
+        for s in important_sentences:
+            summary_parts.append(f"- {s}")
+            
+    return f"## {heading}\n\n" + "\n\n".join(summary_parts)
 
 
 def _fallback_flashcards(text):
-    sentences = _sentences(text, 10)
+    defs = _extract_definitions(text)
     cards = []
-
-    for index, sentence in enumerate(sentences[:8], start=1):
-        cards.append(
-            {
-                "question": f"What is key point {index} from the document?",
-                "answer": sentence,
-            }
-        )
-
+    
+    if defs:
+        for term, desc in defs[:15]:
+            cards.append({
+                "question": f"Define or explain the concept of '{term}'.",
+                "answer": desc
+            })
+    else:
+        sentences = _sentences(text, 12)
+        for index, sentence in enumerate(sentences[:10], start=1):
+            cards.append({
+                "question": f"What is key point {index} discussed in the text?",
+                "answer": sentence
+            })
+            
     return json.dumps(cards, indent=2)
 
 
 def _fallback_quiz(text):
-    sentences = _sentences(text, 6)
+    defs = _extract_definitions(text)
     questions = []
-
-    for index, sentence in enumerate(sentences[:5], start=1):
-        questions.append(
-            {
-                "question": f"Which statement best matches key idea {index}?",
-                "options": [sentence, "This idea is not discussed.", "The document says the opposite.", "Not enough information."],
-                "answer": sentence,
-            }
-        )
-
+    
+    if len(defs) >= 4:
+        for i, (term, desc) in enumerate(defs[:10]):
+            distractors = [d for t, d in defs if t != term]
+            if len(distractors) < 3:
+                distractors = ["Not mentioned in the document.", "The opposite of the stated theory.", "A concept from a different chapter."]
+            else:
+                distractors = distractors[:3]
+                
+            options = [desc] + distractors
+            # Deterministic rotation to shuffle options
+            rot = i % 4
+            options = options[rot:] + options[:rot]
+            
+            questions.append({
+                "question": f"Which statement best defines the concept of '{term}'?",
+                "options": options,
+                "answer": desc
+            })
+    else:
+        sentences = _sentences(text, 10)
+        for index, sentence in enumerate(sentences[:6], start=1):
+            questions.append({
+                "question": f"Regarding the key points, which of the following is correct about point {index}?",
+                "options": [
+                    sentence,
+                    "This statement is incorrect or unrelated to the text.",
+                    "The author argues against this point.",
+                    "This concept is not supported by the document."
+                ],
+                "answer": sentence
+            })
+            
     return json.dumps(questions, indent=2)
 
 
 def _fallback_answer(text, question):
-    sentences = _sentences(text, 12)
+    sentences = _sentences(text, 25)
     if not question:
         return "Please enter a question."
 
@@ -79,7 +165,7 @@ def _fallback_answer(text, question):
     ]
 
     if not matches:
-        matches = sentences[:3]
+        matches = sentences[:5]
 
     return "Based on the uploaded document:\n\n" + "\n".join(f"- {match}" for match in matches)
 
@@ -153,15 +239,23 @@ def generate_study_output(mode, text, language="en", question=None, assignment_q
             "content": _fallback_output(mode, text, language, question, assignment_question),
         }
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    prompt = build_prompt(mode, text, language, question, assignment_question)
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-    )
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        prompt = build_prompt(mode, text, language, question, assignment_question)
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+        )
 
-    return {
-        "provider": "Google Gemini API",
-        "model": MODEL_NAME,
-        "content": response.text or "",
-    }
+        return {
+            "provider": "Google Gemini API",
+            "model": MODEL_NAME,
+            "content": response.text or "",
+        }
+    except Exception as error:
+        # Fallback to local study engine if Gemini key has 429 quota exhaustion or other restrictions
+        return {
+            "provider": f"local-fallback (Gemini limit/error: {str(error)[:60]}...)",
+            "model": "fallback-study-engine",
+            "content": _fallback_output(mode, text, language, question, assignment_question),
+        }
