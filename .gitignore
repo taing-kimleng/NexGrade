@@ -1,0 +1,24 @@
+# Virtual environment
+backend/venv/
+
+# Environment files containing secret keys
+backend/.env
+
+# Python bytecode caches
+**/__pycache__/
+**/*.pyc
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE config folders
+.vscode/
+.idea/
+.project
+.settings/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
