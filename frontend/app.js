@@ -678,10 +678,15 @@ function displayAIOutput(mode, text, provider, model) {
         jsonData = null;
     }
 
+    let providerLabel = provider;
+    if (provider && provider.toLowerCase().includes("local-fallback")) {
+        providerLabel = "Built-in Study Engine";
+    }
+
     const headerHTML = `
         <div class="ai-output-header">
             <strong>${escapeHTML(mode.toUpperCase())}</strong>
-            <span class="ai-meta">via ${escapeHTML(provider)} · ${escapeHTML(model)}</span>
+            <span class="ai-meta">via ${escapeHTML(providerLabel)} · ${escapeHTML(model)}</span>
         </div>
     `;
 
@@ -709,17 +714,15 @@ function renderFlashcards(cards) {
     const slideHTML = cards.map((card, i) => `
         <div class="flashcard-slide ${i === 0 ? "active" : ""}" id="fc-slide-${i}">
             <div class="flashcard" id="fc-${i}" onclick="flipCard(${i})">
-                <div class="flashcard-inner">
-                    <div class="flashcard-front">
-                        <span class="card-number">Card ${i + 1} of ${cards.length} · Click to flip</span>
-                        <p class="card-text">${escapeHTML(card.question || "")}</p>
-                        <span class="click-hint">Tap to reveal answer</span>
-                    </div>
-                    <div class="flashcard-back">
-                        <span class="card-number">Answer</span>
-                        <p class="card-text">${escapeHTML(card.answer || "")}</p>
-                        <span class="click-hint">Tap to flip back</span>
-                    </div>
+                <div class="flashcard-front">
+                    <span class="card-label">Term / Concept</span>
+                    <p class="card-text">${escapeHTML(card.question || "")}</p>
+                    <span class="card-hint">Tap to reveal definition</span>
+                </div>
+                <div class="flashcard-back">
+                    <span class="card-label" style="background:var(--green-soft); color:var(--green); border-color:var(--green);">Definition</span>
+                    <p class="card-text">${escapeHTML(card.answer || "")}</p>
+                    <span class="card-hint">Tap to flip back</span>
                 </div>
             </div>
         </div>

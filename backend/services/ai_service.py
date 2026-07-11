@@ -99,14 +99,14 @@ def _fallback_flashcards(text):
     if defs:
         for term, desc in defs[:15]:
             cards.append({
-                "question": f"Define or explain the concept of '{term}'.",
+                "question": term,
                 "answer": desc
             })
     else:
         sentences = _sentences(text, 12)
         for index, sentence in enumerate(sentences[:10], start=1):
             cards.append({
-                "question": f"What is key point {index} discussed in the text?",
+                "question": f"Concept {index}",
                 "answer": sentence
             })
             
