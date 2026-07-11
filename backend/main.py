@@ -2,12 +2,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-import jwt
 from fastapi import FastAPI, File, Form, Header, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from config import ALLOWED_ORIGINS
 from services.ai_service import MODEL_NAME, generate_study_output, is_gemini_ready
 from services.pdf_service import extract_pdf_text
 from supabase_client import get_supabase
@@ -19,13 +19,7 @@ VALID_AI_MODES = {"summary", "flashcards", "quiz", "qa", "assignment"}
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "http://127.0.0.1:8000",
-        "http://localhost:8000",
-        "null",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

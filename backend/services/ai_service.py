@@ -6,7 +6,7 @@ from google import genai
 from config import GEMINI_API_KEY
 
 
-MODEL_NAME = "gemini-2.5-flash"
+MODEL_NAME = "gemini-2.0-flash"
 
 
 def is_gemini_ready():

@@ -3,207 +3,335 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Study Center - AI-Powered Collaborative Learning</title>
+    <meta name="description" content="Study Center — AI-powered platform to upload lecture PDFs, generate flashcards, quizzes, summaries, and share study materials with classmates.">
+    <title>Study Center — AI-Powered Collaborative Learning</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+    <!-- ═══════════════════════════════ HEADER ═══════════════════════════════ -->
     <header class="app-header">
         <nav class="nav-shell" aria-label="Primary navigation">
-            <a class="logo" href="#home">Study Center</a>
-            <div class="nav-links">
+            <a class="logo" href="#home" id="logoLink">Study Center</a>
+            <div class="nav-links" id="navLinks">
+                <a href="#home">Home</a>
                 <a href="#workspace">Workspace</a>
                 <a href="#library">Library</a>
                 <a href="#feed">Public Feed</a>
                 <a href="#profile">Profile</a>
-                <a href="#status">Status</a>
+                <a href="#auth" id="authNavLink">Sign In</a>
             </div>
-            <div class="session-pill" id="sessionPill">Guest mode</div>
-            <button id="themeToggle" class="theme-toggle-btn" aria-label="Toggle theme">☾</button>
+            <div class="nav-right">
+                <div class="session-pill" id="sessionPill">Guest mode</div>
+                <button id="themeToggle" class="theme-toggle-btn" aria-label="Toggle theme" title="Toggle theme">☾</button>
+            </div>
         </nav>
     </header>
 
-    <main>
-        <section id="home" class="hero section">
+    <main id="mainContent">
+
+        <!-- ═══════════════════════════════ HOME ═══════════════════════════════ -->
+        <section id="home" class="section hero-section">
+            <div class="hero-bg-blob"></div>
+
             <div class="hero-copy">
-                <p class="eyebrow">AI-powered study platform</p>
-                <h1>Turn lecture PDFs into study tools and shared knowledge.</h1>
+                <div class="hero-badge">
+                    <span class="hero-badge-dot"></span>
+                    AI-Powered · Free Forever · Built for Students
+                </div>
+                <h1>Turn lecture PDFs into <span class="gradient-text">study tools</span> and shared knowledge.</h1>
                 <p class="hero-subtitle">
-                    Upload notes, extract text, generate summaries, flashcards, quizzes, Q&A answers,
-                    and assignment help, then share useful materials with classmates.
+                    Upload your notes, generate summaries, flashcards, quizzes &amp; Q&amp;A
+                    with Google Gemini AI — then share with your whole class.
                 </p>
                 <div class="hero-actions">
-                    <a class="button primary-button" href="#workspace">Start studying</a>
-                    <a class="button secondary-button" href="#feed">Browse feed</a>
+                    <button class="button primary-button hero-cta" type="button" id="startStudyingBtn" onclick="handleStartStudying()">
+                        Start Studying
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </button>
+                    <a class="button secondary-button" href="#feed" id="browseFeedBtn">Browse Community Feed</a>
+                </div>
+                <div class="hero-stats">
+                    <div class="stat-item"><span class="stat-num">5</span><span class="stat-label">AI Study Modes</span></div>
+                    <div class="stat-sep"></div>
+                    <div class="stat-item"><span class="stat-num">∞</span><span class="stat-label">PDFs</span></div>
+                    <div class="stat-sep"></div>
+                    <div class="stat-item"><span class="stat-num">Free</span><span class="stat-label">Forever</span></div>
                 </div>
             </div>
-            <aside class="hero-board" aria-label="Study Center feature overview">
-                <div class="mini-card">
-                    <span>PDF</span>
-                    <strong>Upload & Extract</strong>
+
+            <aside class="hero-board" aria-label="Feature overview">
+                <div class="feature-card">
+                    <div class="feature-icon-wrap fc-icon-blue">📄</div>
+                    <div>
+                        <strong>Upload &amp; Extract</strong>
+                        <p>Drag-and-drop lecture PDFs for instant text extraction</p>
+                    </div>
                 </div>
-                <div class="mini-card">
-                    <span>AI</span>
-                    <strong>5 Study Modes</strong>
+                <div class="feature-card">
+                    <div class="feature-icon-wrap fc-icon-purple">🤖</div>
+                    <div>
+                        <strong>5 AI Study Modes</strong>
+                        <p>Summary, Flashcards, Quiz, Q&amp;A, Assignment Help</p>
+                    </div>
                 </div>
-                <div class="mini-card">
-                    <span>Share</span>
-                    <strong>Feed, Links, Stars</strong>
+                <div class="feature-card">
+                    <div class="feature-icon-wrap fc-icon-green">🌐</div>
+                    <div>
+                        <strong>Share &amp; Discover</strong>
+                        <p>Public feed, private links, and star the best notes</p>
+                    </div>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon-wrap fc-icon-gold">⭐</div>
+                    <div>
+                        <strong>Star System</strong>
+                        <p>Earn stars as classmates find your notes useful</p>
+                    </div>
                 </div>
             </aside>
         </section>
 
-        <section id="auth" class="section two-column">
-            <div class="section-heading">
-                <p class="eyebrow">Student access</p>
-                <h2>Sign in or continue as a demo user</h2>
-                <p>Authentication uses Supabase Auth. You can still test uploads and AI demo outputs without logging in.</p>
-            </div>
-            <div class="panel-grid">
-                <article class="panel">
-                    <h3>Create account</h3>
-                    <input id="signupName" type="text" placeholder="Full name">
-                    <input id="signupEmail" type="email" placeholder="Email">
-                    <input id="signupPassword" type="password" placeholder="Password">
-                    <input id="signupUniversity" type="text" placeholder="University">
-                    <input id="signupMajor" type="text" placeholder="Major">
-                    <button class="button primary-button" type="button" onclick="signup()">Sign up</button>
-                </article>
-                <article class="panel">
-                    <h3>Log in</h3>
-                    <input id="loginEmail" type="email" placeholder="Email">
-                    <input id="loginPassword" type="password" placeholder="Password">
-                    <button class="button primary-button" type="button" onclick="login()">Log in</button>
-                    <button class="button secondary-button" type="button" onclick="logout()">Log out</button>
-                    <div id="authResult" class="result-box">Auth status will appear here.</div>
-                </article>
-            </div>
-        </section>
+        <!-- ═══════════════════════════════ AUTH ═══════════════════════════════ -->
+        <section id="auth" class="section auth-section">
+            <div class="auth-wrapper">
+                <div class="auth-brand">
+                    <span class="auth-logo-dot"></span>
+                    <span class="auth-logo-name">Study Center</span>
+                </div>
+                <p class="auth-tagline">AI-powered collaborative learning for students</p>
 
-        <section id="workspace" class="section workspace-grid">
-            <article class="panel upload-panel">
-                <p class="eyebrow">Document intake</p>
-                <h2>Upload Lecture PDF</h2>
-                <p>Text-based PDFs up to 10MB are supported. Scanned image PDFs are outside this project scope.</p>
-                <div class="file-drop-zone" id="dropZone">
-                    <input id="pdfFile" class="file-input" type="file" accept="application/pdf,.pdf" style="display: none;">
-                    <div class="drop-zone-content">
-                        <span class="drop-icon">📂</span>
-                        <p>Drag & drop your lecture PDF or <strong class="browse-link">click to browse</strong></p>
-                        <span class="file-info" id="fileInfo">No file selected</span>
+                <div class="auth-card">
+                    <!-- SIGN IN VIEW -->
+                    <div id="authViewLogin" class="auth-view">
+                        <h2 class="auth-title">Welcome back 👋</h2>
+                        <p class="auth-subtitle">Sign in to your student account</p>
+                        <div class="auth-fields">
+                            <input id="loginEmail" type="email" placeholder="Email address" autocomplete="email">
+                            <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
+                        </div>
+                        <button class="button primary-button full-width" type="button" onclick="login()" id="loginBtn">Sign In</button>
+                        <div id="authResult" class="result-box" style="display:none;"></div>
+                        <p class="auth-toggle-text">
+                            Don't have an account?
+                            <button type="button" class="auth-toggle-link" onclick="switchAuthView('signup')">Create one</button>
+                        </p>
+                        <div class="auth-divider"><span>or</span></div>
+                        <button class="button ghost-button full-width" type="button" onclick="continueAsGuest()">Continue as Guest →</button>
+                    </div>
+
+                    <!-- SIGN UP VIEW -->
+                    <div id="authViewSignup" class="auth-view" style="display:none;">
+                        <h2 class="auth-title">Create your account 🎓</h2>
+                        <p class="auth-subtitle">Join students sharing study materials</p>
+                        <div class="auth-fields">
+                            <input id="signupName" type="text" placeholder="Full name" autocomplete="name">
+                            <input id="signupEmail" type="email" placeholder="Email address" autocomplete="email">
+                            <input id="signupPassword" type="password" placeholder="Password (min 6 characters)" autocomplete="new-password">
+                            <div class="auth-row">
+                                <input id="signupUniversity" type="text" placeholder="University name">
+                                <input id="signupMajor" type="text" placeholder="Major / Field of study">
+                            </div>
+                        </div>
+                        <button class="button primary-button full-width" type="button" onclick="signup()" id="signupBtn">Create Account</button>
+                        <div id="authResultSignup" class="result-box" style="display:none;"></div>
+                        <p class="auth-toggle-text">
+                            Already have an account?
+                            <button type="button" class="auth-toggle-link" onclick="switchAuthView('login')">Sign in</button>
+                        </p>
                     </div>
                 </div>
-                <div class="form-row">
-                    <input id="subjectTag" type="text" placeholder="Subject tag, e.g. Database">
-                    <input id="courseCode" type="text" placeholder="Course code, e.g. CS204">
-                </div>
-                <div class="form-row">
-                    <select id="uploadVisibility">
-                        <option value="private">Private</option>
-                        <option value="public">Public Feed</option>
-                    </select>
-                    <select id="uploadLanguage">
-                        <option value="en">English</option>
-                        <option value="km">Khmer</option>
-                    </select>
-                </div>
-                <button class="button primary-button" type="button" onclick="uploadPDF()">Upload and extract</button>
-                <div id="uploadResult" class="result-box">Upload status will appear here.</div>
-            </article>
-
-            <article class="panel study-panel">
-                <p class="eyebrow">AI study modes</p>
-                <h2 id="activeDocumentTitle">Select a document</h2>
-                <p id="activeDocumentMeta">Choose a PDF from your library to generate study tools.</p>
-                <div class="form-row">
-                    <select id="studyLanguage">
-                        <option value="en">English response</option>
-                        <option value="km">Khmer response</option>
-                    </select>
-                    <button class="button secondary-button" type="button" onclick="createPrivateLink()">Private link</button>
-                </div>
-                <textarea id="studentQuestion" rows="3" placeholder="Question for Q&A or assignment helper"></textarea>
-                <div class="mode-grid">
-                    <button class="button mode-button" type="button" onclick="generateAI('summary')">Summary</button>
-                    <button class="button mode-button" type="button" onclick="generateAI('flashcards')">Flashcards</button>
-                    <button class="button mode-button" type="button" onclick="generateAI('quiz')">Quiz</button>
-                    <button class="button mode-button" type="button" onclick="generateAI('qa')">Q&A</button>
-                    <button class="button mode-button" type="button" onclick="generateAI('assignment')">Assignment</button>
-                </div>
-                <div id="aiResult" class="output-box">AI output will appear here.</div>
-            </article>
+            </div>
         </section>
 
+        <!-- ═══════════════════════════════ WORKSPACE ═══════════════════════════════ -->
+        <section id="workspace" class="section">
+            <div class="section-heading">
+                <p class="eyebrow">Study workspace</p>
+                <h2>Upload &amp; Study</h2>
+            </div>
+
+            <!-- ── Onboarding guide (shown until first upload) ── -->
+            <div class="onboarding-guide" id="onboardingGuide">
+                <div class="onboarding-header">
+                    <span class="onboarding-title">👋 How it works — 3 simple steps</span>
+                    <button class="onboarding-dismiss" onclick="dismissOnboarding()" title="Got it, hide this">Got it ✕</button>
+                </div>
+                <div class="onboarding-steps">
+                    <div class="onboarding-step">
+                        <div class="step-num">1</div>
+                        <div class="step-icon">📄</div>
+                        <div class="step-body">
+                            <strong>Upload your lecture PDF</strong>
+                            <p>Drag &amp; drop or browse a text-based PDF (lecture notes, textbook chapter, slides). We extract all the text automatically.</p>
+                        </div>
+                    </div>
+                    <div class="step-arrow">→</div>
+                    <div class="onboarding-step">
+                        <div class="step-num">2</div>
+                        <div class="step-icon">🤖</div>
+                        <div class="step-body">
+                            <strong>Pick an AI study mode</strong>
+                            <p>Choose from <em>Summary, Flashcards, Quiz, Q&amp;A,</em> or <em>Assignment Help</em>. Google Gemini AI reads your PDF and generates the content instantly.</p>
+                        </div>
+                    </div>
+                    <div class="step-arrow">→</div>
+                    <div class="onboarding-step">
+                        <div class="step-num">3</div>
+                        <div class="step-icon">🌐</div>
+                        <div class="step-body">
+                            <strong>Study &amp; share</strong>
+                            <p>Review your flashcards, take the quiz, read the summary — then share with classmates via the Public Feed or a private link.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- ── end onboarding ── -->
+
+            <div class="workspace-grid">
+                <article class="panel upload-panel">
+                    <div class="panel-header">
+                        <span class="panel-icon">📤</span>
+                        <h3>Upload Lecture PDF</h3>
+                    </div>
+                    <p class="panel-desc">Text-based PDFs up to 10 MB. Drag and drop or click to browse.</p>
+                    <div class="file-drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload PDF by dropping or clicking">
+                        <input id="pdfFile" class="file-input" type="file" accept="application/pdf,.pdf">
+                        <span class="drop-icon">📂</span>
+                        <p>Drag &amp; drop your PDF or <strong class="browse-link">click to browse</strong></p>
+                        <span class="file-info" id="fileInfo">No file selected</span>
+                    </div>
+                    <div class="form-row">
+                        <input id="subjectTag" type="text" placeholder="Subject, e.g. Database">
+                        <input id="courseCode" type="text" placeholder="Course code, e.g. CS204">
+                    </div>
+                    <div class="form-row">
+                        <select id="uploadVisibility">
+                            <option value="private">🔒 Private</option>
+                            <option value="public">🌐 Public Feed</option>
+                        </select>
+                        <select id="uploadLanguage">
+                            <option value="en">🇬🇧 English</option>
+                            <option value="km">🇰🇭 Khmer</option>
+                        </select>
+                    </div>
+                    <button class="button primary-button full-width" type="button" onclick="uploadPDF()" id="uploadBtn">
+                        <span id="uploadBtnText">Upload &amp; Extract Text</span>
+                    </button>
+                    <div id="uploadResult" class="result-box">Upload status will appear here.</div>
+                </article>
+
+                <article class="panel study-panel">
+                    <div class="panel-header">
+                        <span class="panel-icon">🤖</span>
+                        <h3 id="activeDocumentTitle">Select a Document</h3>
+                    </div>
+                    <p id="activeDocumentMeta" class="panel-desc">Choose a PDF from your library below to activate study modes.</p>
+                    <div class="form-row">
+                        <select id="studyLanguage">
+                            <option value="en">🇬🇧 English response</option>
+                            <option value="km">🇰🇭 Khmer response</option>
+                        </select>
+                        <button class="button secondary-button" type="button" onclick="createPrivateLink()" id="privateLinkBtn">🔗 Private Link</button>
+                    </div>
+                    <textarea id="studentQuestion" rows="3" placeholder="Optional: Enter your question for Q&amp;A or Assignment Help modes"></textarea>
+                    <div class="mode-grid">
+                        <button class="button mode-button" type="button" onclick="generateAI('summary')" id="modeSum">📋 Summary</button>
+                        <button class="button mode-button" type="button" onclick="generateAI('flashcards')" id="modeFc">🗃 Flashcards</button>
+                        <button class="button mode-button" type="button" onclick="generateAI('quiz')" id="modeQuiz">📝 Quiz</button>
+                        <button class="button mode-button" type="button" onclick="generateAI('qa')" id="modeQa">💬 Q&amp;A</button>
+                        <button class="button mode-button" type="button" onclick="generateAI('assignment')" id="modeAssign">📌 Assignment</button>
+                    </div>
+                    <div id="aiResult" class="output-box">Select a document and choose a study mode above to generate AI content.</div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ═══════════════════════════════ LIBRARY ═══════════════════════════════ -->
         <section id="library" class="section">
             <div class="section-heading">
                 <p class="eyebrow">Personal dashboard</p>
-                <h2>Document Library</h2>
-                <p>Your uploaded PDFs, extraction previews, sharing settings, and saved AI outputs.</p>
+                <h2>Your Document Library</h2>
+                <p>Your uploaded PDFs, text previews, sharing settings, and saved AI outputs.</p>
             </div>
             <div id="documentsList" class="document-grid">
-                <div class="empty-state">Documents will appear here after upload.</div>
+                <div class="empty-state">📚 No documents yet. Upload your first lecture PDF in the Workspace.</div>
             </div>
             <div id="documentPreview" class="preview-zone"></div>
         </section>
 
+        <!-- ═══════════════════════════════ PUBLIC FEED ═══════════════════════════════ -->
         <section id="feed" class="section">
             <div class="section-heading">
                 <p class="eyebrow">Community layer</p>
-                <h2>Public Feed</h2>
-                <p>Browse public study materials by subject or course code, then star useful notes.</p>
+                <h2>Public Study Feed</h2>
+                <p>Browse public study materials uploaded by students. Star the ones you find useful.</p>
             </div>
             <div class="filter-bar">
-                <input id="feedSubject" type="text" placeholder="Filter subject">
-                <input id="feedCourse" type="text" placeholder="Filter course">
-                <button class="button secondary-button" type="button" onclick="loadFeed()">Filter</button>
+                <input id="feedSubject" type="text" placeholder="Filter by subject…">
+                <input id="feedCourse" type="text" placeholder="Filter by course code…">
+                <button class="button secondary-button" type="button" onclick="loadFeed()" id="feedFilterBtn">Search</button>
+                <button class="button ghost-button" type="button" onclick="clearFeedFilter()" id="feedClearBtn">Clear</button>
             </div>
             <div id="feedList" class="document-grid">
-                <div class="empty-state">Public items will appear here.</div>
+                <div class="empty-state">🌐 Public items will appear here.</div>
             </div>
         </section>
 
-        <section id="profile" class="section two-column">
+        <!-- ═══════════════════════════════ PROFILE ═══════════════════════════════ -->
+        <section id="profile" class="section">
             <div class="section-heading">
-                <p class="eyebrow">Student profile</p>
-                <h2>Showcase your shared study materials</h2>
-                <p>Profiles track identity details and total stars for later public profile pages.</p>
+                <p class="eyebrow">Student identity</p>
+                <h2>Your Profile</h2>
+                <p>Your profile tracks your shared materials and the stars they earn from the community.</p>
             </div>
-            <article class="panel">
-                <input id="profileName" type="text" placeholder="Full name">
-                <input id="profileUniversity" type="text" placeholder="University">
-                <input id="profileMajor" type="text" placeholder="Major">
-                <textarea id="profileBio" rows="4" placeholder="Short bio"></textarea>
-                <button class="button primary-button" type="button" onclick="saveProfile()">Save profile</button>
-                <div id="profileResult" class="result-box">Profile status will appear here.</div>
-            </article>
+            <div id="profileContent" class="profile-grid">
+                <div class="panel"><div class="spinner-center"><div class="spinner"></div></div></div>
+            </div>
         </section>
 
-        <section id="status" class="section status-grid">
-            <article class="panel">
-                <p class="eyebrow">API</p>
-                <h3>Backend Connection</h3>
-                <button class="button secondary-button" type="button" onclick="testBackend()">Test Backend</button>
-                <div id="backendResult" class="result-box">Backend result will appear here.</div>
-            </article>
-            <article class="panel">
-                <p class="eyebrow">AI</p>
-                <h3>Gemini Status</h3>
-                <button class="button secondary-button" type="button" onclick="checkAIStatus()">Check AI</button>
-                <div id="aiStatusResult" class="result-box">AI status will appear here.</div>
-            </article>
-            <article class="panel">
-                <p class="eyebrow">Database</p>
-                <h3>Supabase Status</h3>
-                <button class="button secondary-button" type="button" onclick="checkSupabaseStatus()">Check Supabase</button>
-                <div id="supabaseResult" class="result-box">Supabase status will appear here.</div>
-            </article>
+        <!-- ═══════════════════════════════ STATUS (Admin Only) ═══════════════════════════════ -->
+        <section id="status" class="section" style="display:none;">
+            <div class="section-heading">
+                <p class="eyebrow">🔐 Admin — System health</p>
+                <h2>Connection Status</h2>
+                <p>Verify that your backend, AI, and database services are running correctly.</p>
+            </div>
+            <div class="status-grid">
+                <article class="panel status-card">
+                    <div class="status-dot" id="backendDot"></div>
+                    <p class="eyebrow">Backend API</p>
+                    <h3>FastAPI Server</h3>
+                    <p class="panel-desc">Running on <code>localhost:8000</code></p>
+                    <button class="button secondary-button full-width" type="button" onclick="testBackend()" id="backendCheckBtn">Test Connection</button>
+                    <div id="backendResult" class="result-box">Click to test.</div>
+                </article>
+                <article class="panel status-card">
+                    <div class="status-dot" id="aiDot"></div>
+                    <p class="eyebrow">AI Provider</p>
+                    <h3>Google Gemini</h3>
+                    <p class="panel-desc">Generative AI for all study modes</p>
+                    <button class="button secondary-button full-width" type="button" onclick="checkAIStatus()" id="aiCheckBtn">Check AI</button>
+                    <div id="aiStatusResult" class="result-box">Click to check.</div>
+                </article>
+                <article class="panel status-card">
+                    <div class="status-dot" id="supabaseDot"></div>
+                    <p class="eyebrow">Database</p>
+                    <h3>Supabase</h3>
+                    <p class="panel-desc">Auth, storage, and document records</p>
+                    <button class="button secondary-button full-width" type="button" onclick="checkSupabaseStatus()" id="supabaseCheckBtn">Check Database</button>
+                    <div id="supabaseResult" class="result-box">Click to check.</div>
+                </article>
+            </div>
         </section>
+
     </main>
 
     <footer class="site-footer">
-        <p>Study Center - Final Year Project</p>
+        <p>Study Center &mdash; Final Year Project &copy; 2025 &bull; Built with FastAPI, Supabase &amp; Google Gemini</p>
     </footer>
 
     <script src="app.js"></script>
