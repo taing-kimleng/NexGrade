@@ -568,10 +568,11 @@ async function viewDocument(id) {
         activeDocumentId = doc.id;
         activeDocumentTitle = doc.title;
         activeDocumentText = doc.extracted_text || "";
+        currentDocumentAIOutputs = data.ai_outputs || [];
 
         window.location.hash = "workspace";
         documentActiveUI(doc);
-        renderDocumentPreview(doc, data.ai_outputs || [], false);
+        renderDocumentPreview(doc, currentDocumentAIOutputs, false);
     } catch (error) {
         previewElement.innerHTML = `<div class="result-box error">${escapeHTML(error.message)}</div>`;
     }
@@ -590,13 +591,13 @@ function renderDocumentPreview(doc, outputs, showAll) {
     const text = shouldTruncate ? `${activeDocumentText.slice(0, 1000)}...` : activeDocumentText;
 
     const outputCards = outputs.length
-        ? outputs.map(output => `
-            <article class="ai-history-card">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <span class="tag">${escapeHTML(output.mode)}</span>
+        ? outputs.map((output, idx) => `
+            <article class="ai-history-card" onclick="openSavedAIOutput(${idx})" style="cursor:pointer; border-color:var(--border); transition:transform var(--transition), border-color var(--transition);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; pointer-events:none;">
+                    <span class="tag">${escapeHTML(output.mode.toUpperCase())}</span>
                     <span style="font-size:0.78rem; color:var(--muted);">${formatDate(output.created_at)}</span>
                 </div>
-                <pre>${escapeHTML(output.output_text.length > 400 ? output.output_text.slice(0, 400) + "..." : output.output_text)}</pre>
+                <pre style="max-height:80px; overflow:hidden; pointer-events:none; font-family:inherit; font-size:0.86rem; color:var(--muted);">${escapeHTML(output.output_text.length > 180 ? output.output_text.slice(0, 180) + "..." : output.output_text)}</pre>
             </article>
         `).join("")
         : '<div class="empty-state">No AI outputs yet. Generate a study mode above.</div>';
@@ -622,9 +623,16 @@ function renderDocumentPreview(doc, outputs, showAll) {
         </article>
         <div class="ai-history">
             <h3>Saved AI outputs</h3>
+            <p style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">💡 Click any card below to launch its interactive study view page.</p>
             ${outputCards}
         </div>
     `;
+}
+
+function openSavedAIOutput(idx) {
+    const output = currentDocumentAIOutputs[idx];
+    if (!output) return;
+    displayAIOutput(output.mode, output.output_text, output.provider, output.model);
 }
 
 function showFullDocumentText() {
@@ -662,11 +670,17 @@ async function generateAI(mode) {
     }
 }
 
-function displayAIOutput(mode, text, provider, model) {
-    const result = document.getElementById("aiResult");
-    result.className = "output-box success";
+let currentDocumentAIOutputs = [];
+let masteredCards = new Set();
+let reviewCards = new Set();
 
-    // Try to parse JSON output (for flashcards and quiz)
+function displayAIOutput(mode, text, provider, model) {
+    let providerLabel = provider;
+    if (provider && provider.toLowerCase().includes("local-fallback")) {
+        providerLabel = "Built-in Study Engine";
+    }
+
+    // Try parsing JSON array for flashcards and quiz
     let jsonData = null;
     try {
         let clean = text.trim();
@@ -678,62 +692,98 @@ function displayAIOutput(mode, text, provider, model) {
         jsonData = null;
     }
 
-    let providerLabel = provider;
-    if (provider && provider.toLowerCase().includes("local-fallback")) {
-        providerLabel = "Built-in Study Engine";
-    }
-
-    const headerHTML = `
-        <div class="ai-output-header">
-            <strong>${escapeHTML(mode.toUpperCase())}</strong>
-            <span class="ai-meta">via ${escapeHTML(providerLabel)} · ${escapeHTML(model)}</span>
-        </div>
-    `;
-
-    if (jsonData && mode === "flashcards" && Array.isArray(jsonData)) {
-        flashcardData = jsonData;
-        currentFlashcardIndex = 0;
-        result.innerHTML = headerHTML + renderFlashcards(flashcardData);
-    } else if (jsonData && mode === "quiz" && Array.isArray(jsonData)) {
-        quizQuestions = jsonData;
-        currentQuizIndex = 0;
-        quizScore = 0;
-        result.innerHTML = headerHTML + renderQuizQuestion();
-    } else {
-        result.innerHTML = headerHTML + `<div class="ai-markdown-content">${renderMarkdown(text)}</div>`;
+    if (mode === "summary") {
+        openSummaryPage(text, providerLabel, model);
+    } else if (mode === "flashcards") {
+        const cards = (jsonData && Array.isArray(jsonData)) ? jsonData : [];
+        openFlashcardsPage(cards, providerLabel, model);
+    } else if (mode === "quiz") {
+        const questions = (jsonData && Array.isArray(jsonData)) ? jsonData : [];
+        openQuizPage(questions, providerLabel, model);
+    } else if (mode === "qa") {
+        openQAPage(text, providerLabel, model);
+    } else if (mode === "assignment") {
+        openAssignmentPage(text, providerLabel, model);
     }
 }
 
 // ─────────────────────────────────────────────
-// INTERACTIVE FLASHCARDS
+// SUB-PAGE 1: SUMMARY
 // ─────────────────────────────────────────────
 
-function renderFlashcards(cards) {
-    if (!cards || !cards.length) return "<p>No flashcards found.</p>";
+function openSummaryPage(text, provider, model) {
+    const titleEl = document.getElementById("summaryDocTitle");
+    const metaEl = document.getElementById("summaryDocMeta");
+    const contentEl = document.getElementById("summaryContentArea");
+    if (titleEl) titleEl.textContent = activeDocumentTitle;
+    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (contentEl) contentEl.innerHTML = renderMarkdown(text);
+    window.location.hash = "#study-summary";
+}
 
-    const slideHTML = cards.map((card, i) => `
+function copySummaryToClipboard() {
+    const area = document.getElementById("summaryContentArea");
+    if (!area) return;
+    navigator.clipboard.writeText(area.innerText);
+    alert("Summary copied to clipboard! 📋");
+}
+
+// ─────────────────────────────────────────────
+// SUB-PAGE 2: FLASHCARDS (Quizlet Focus Mode)
+// ─────────────────────────────────────────────
+
+function openFlashcardsPage(cards, provider, model) {
+    flashcardData = cards;
+    currentFlashcardIndex = 0;
+    masteredCards.clear();
+    reviewCards.clear();
+
+    const titleEl = document.getElementById("flashcardsDocTitle");
+    const metaEl = document.getElementById("flashcardsDocMeta");
+    if (titleEl) titleEl.textContent = activeDocumentTitle;
+    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+
+    renderFlashcardDeck();
+    updateFlashcardStats();
+    window.location.hash = "#study-flashcards";
+}
+
+function renderFlashcardDeck() {
+    const area = document.getElementById("flashcardsContainerArea");
+    if (!area) return;
+
+    if (!flashcardData || !flashcardData.length) {
+        area.innerHTML = "<div class='empty-state'>No flashcards generated. Try uploading a text-based document.</div>";
+        return;
+    }
+
+    const slideHTML = flashcardData.map((card, i) => `
         <div class="flashcard-slide ${i === 0 ? "active" : ""}" id="fc-slide-${i}">
             <div class="flashcard" id="fc-${i}" onclick="flipCard(${i})">
                 <div class="flashcard-front">
                     <span class="card-label">Term / Concept</span>
                     <p class="card-text">${escapeHTML(card.question || "")}</p>
-                    <span class="card-hint">Tap to reveal definition</span>
+                    <div style="display:flex; gap:12px; margin-top:20px; z-index:100;">
+                        <button class="button secondary-button" style="min-height:36px; padding:0 12px; font-size:0.8rem; font-weight:800;" onclick="event.stopPropagation(); markCard(${i}, 'review')">★ Review Later</button>
+                        <button class="button primary-button" style="min-height:36px; padding:0 12px; font-size:0.8rem; font-weight:800;" onclick="event.stopPropagation(); markCard(${i}, 'master')">✓ Got It</button>
+                    </div>
+                    <span class="card-hint">Click card to reveal definition</span>
                 </div>
                 <div class="flashcard-back">
                     <span class="card-label" style="background:var(--green-soft); color:var(--green); border-color:var(--green);">Definition</span>
                     <p class="card-text">${escapeHTML(card.answer || "")}</p>
-                    <span class="card-hint">Tap to flip back</span>
+                    <span class="card-hint">Click card to flip back</span>
                 </div>
             </div>
         </div>
     `).join("");
 
-    return `
-        <div class="flashcard-container">
+    area.innerHTML = `
+        <div class="flashcard-container" style="margin-top:0;">
             <div class="flashcards-wrapper">${slideHTML}</div>
-            <div class="carousel-controls">
+            <div class="carousel-controls" style="margin-top:20px;">
                 <button class="button secondary-button nav-btn" onclick="moveFlashcard(-1)">← Prev</button>
-                <span class="carousel-indicator" id="fcIndicator">1 / ${cards.length}</span>
+                <span class="carousel-indicator" id="fcIndicator">Card 1 of ${flashcardData.length}</span>
                 <button class="button secondary-button nav-btn" onclick="moveFlashcard(1)">Next →</button>
             </div>
         </div>
@@ -751,116 +801,322 @@ function moveFlashcard(direction) {
     if (!slides.length) return;
 
     slides[currentFlashcardIndex].classList.remove("active");
-    // Unflip the card we're leaving
     const leaving = document.getElementById(`fc-${currentFlashcardIndex}`);
     if (leaving) leaving.classList.remove("flipped");
 
     currentFlashcardIndex = (currentFlashcardIndex + direction + slides.length) % slides.length;
     slides[currentFlashcardIndex].classList.add("active");
-    if (indicator) indicator.textContent = `${currentFlashcardIndex + 1} / ${slides.length}`;
+    if (indicator) indicator.textContent = `Card ${currentFlashcardIndex + 1} of ${slides.length}`;
 }
 
+function markCard(index, status) {
+    if (status === 'master') {
+        masteredCards.add(index);
+        reviewCards.delete(index);
+    } else {
+        reviewCards.add(index);
+        masteredCards.delete(index);
+    }
+    updateFlashcardStats();
+    setTimeout(() => moveFlashcard(1), 250);
+}
+
+function updateFlashcardStats() {
+    const total = flashcardData.length || 1;
+    const mastered = masteredCards.size;
+    const review = reviewCards.size;
+
+    const countMastered = document.getElementById("fcCountMastered");
+    const countReview = document.getElementById("fcCountReview");
+    const fill = document.getElementById("fcProgressBar");
+    const pct = document.getElementById("fcProgressPercent");
+
+    if (countMastered) countMastered.textContent = mastered;
+    if (countReview) countReview.textContent = review;
+
+    const progress = Math.round((mastered / total) * 100);
+    if (fill) fill.style.width = `${progress}%`;
+    if (pct) pct.textContent = `${progress}%`;
+}
+
+// Keyboard shortcuts for flashcard focus mode
+window.addEventListener("keydown", (e) => {
+    if (window.location.hash !== "#study-flashcards") return;
+    if (e.code === "Space") {
+        e.preventDefault();
+        flipCard(currentFlashcardIndex);
+    } else if (e.code === "ArrowLeft") {
+        moveFlashcard(-1);
+    } else if (e.code === "ArrowRight") {
+        moveFlashcard(1);
+    }
+});
+
 // ─────────────────────────────────────────────
-// INTERACTIVE QUIZ
+// SUB-PAGE 3: INTERACTIVE QUIZ
 // ─────────────────────────────────────────────
 
-function renderQuizQuestion() {
-    if (!quizQuestions.length) return "<p>No quiz questions found.</p>";
+function openQuizPage(questions, provider, model) {
+    quizQuestions = questions;
+    currentQuizIndex = 0;
+    quizScore = 0;
+
+    const titleEl = document.getElementById("quizDocTitle");
+    const metaEl = document.getElementById("quizDocMeta");
+    const scoreEl = document.getElementById("quizHeaderScore");
+
+    if (titleEl) titleEl.textContent = activeDocumentTitle;
+    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (scoreEl) scoreEl.textContent = `Score: 0/${quizQuestions.length}`;
+
+    renderQuizQuestionOnPage();
+    window.location.hash = "#study-quiz";
+}
+
+function renderQuizQuestionOnPage() {
+    const container = document.getElementById("quizContainerArea");
+    if (!container) return;
+
+    if (!quizQuestions || !quizQuestions.length) {
+        container.innerHTML = "<div class='empty-state'>No quiz questions generated. Try uploading a text-based document.</div>";
+        return;
+    }
 
     if (currentQuizIndex >= quizQuestions.length) {
-        return renderQuizResults();
+        const pct = Math.round((quizScore / quizQuestions.length) * 100);
+        let emoji = "🎓";
+        let title = "Quiz Completed!";
+        if (pct >= 85) { emoji = "🏆"; title = "Outstanding Performance!"; }
+        else if (pct >= 50) { emoji = "👏"; title = "Great Attempt!"; }
+
+        container.innerHTML = `
+            <div class="quiz-results">
+                <span class="results-emoji">${emoji}</span>
+                <h2>${title}</h2>
+                <p class="results-score">You scored <strong>${quizScore}</strong> out of <strong>${quizQuestions.length}</strong> (${pct}%)</p>
+                <div class="results-actions">
+                    <button class="button primary-button" onclick="retakeQuiz()">Retake Quiz</button>
+                    <a href="#workspace" class="button secondary-button">Return to Workspace</a>
+                </div>
+            </div>
+        `;
+        return;
     }
 
     const q = quizQuestions[currentQuizIndex];
-    const options = q.options || [];
+    const progress = Math.round((currentQuizIndex / quizQuestions.length) * 100);
 
-    const optionsHTML = options.map((opt, i) => `
-        <button class="quiz-option-btn" id="quiz-opt-${i}" onclick="selectQuizOption(${i})">${escapeHTML(opt)}</button>
-    `).join("");
+    const optionsHTML = q.options.map((opt, idx) => {
+        const letter = String.fromCharCode(65 + idx);
+        return `
+            <button class="quiz-option" onclick="submitQuizAnswer(${idx}, this)" type="button">
+                <span class="opt-letter">${letter}</span>
+                <span class="opt-text">${escapeHTML(opt)}</span>
+            </button>
+        `;
+    }).join("");
 
-    return `
-        <div class="quiz-container">
-            <div class="quiz-q-header">
-                <span class="quiz-number">Question ${currentQuizIndex + 1} of ${quizQuestions.length}</span>
-                <span class="quiz-score-pill">Score: ${quizScore} / ${quizQuestions.length}</span>
-            </div>
-            <p class="quiz-question-text">${escapeHTML(q.question || "")}</p>
-            <div class="quiz-options-list">${optionsHTML}</div>
-            <div id="quizFeedback"></div>
+    container.innerHTML = `
+        <div class="quiz-progress-bar">
+            <div class="quiz-progress-fill" style="width:${progress}%;"></div>
         </div>
+        <div class="quiz-header">
+            <span class="quiz-num">Question ${currentQuizIndex + 1} of ${quizQuestions.length}</span>
+        </div>
+        <h3 class="quiz-question">${escapeHTML(q.question)}</h3>
+        <div class="quiz-options">${optionsHTML}</div>
+        <div id="quizFeedbackArea" class="quiz-feedback" style="display:none;"></div>
+        <button class="button primary-button next-btn" id="quizNextBtn" onclick="advanceQuiz()" style="display:none;">Next Question →</button>
     `;
 }
 
-function selectQuizOption(selectedIndex) {
-    const q = quizQuestions[currentQuizIndex];
-    const options = q.options || [];
-    const correctAnswer = q.answer || "";
-
-    // Disable all buttons
-    options.forEach((opt, i) => {
-        const btn = document.getElementById(`quiz-opt-${i}`);
-        if (!btn) return;
-        btn.disabled = true;
-        btn.onclick = null;
-        if (opt === correctAnswer) {
-            btn.classList.add("correct");
-        } else if (i === selectedIndex) {
-            btn.classList.add("incorrect");
-        }
+function submitQuizAnswer(selectedIdx, btn) {
+    document.querySelectorAll(".quiz-option").forEach(optBtn => {
+        optBtn.disabled = true;
     });
 
-    const isCorrect = options[selectedIndex] === correctAnswer;
-    if (isCorrect) quizScore++;
+    const q = quizQuestions[currentQuizIndex];
+    const selectedText = q.options[selectedIdx];
+    const isCorrect = selectedText === q.answer;
 
-    const feedback = document.getElementById("quizFeedback");
-    if (feedback) {
-        feedback.className = `quiz-feedback-area ${isCorrect ? "success" : "error"}`;
-        feedback.innerHTML = isCorrect
-            ? `✅ Correct! Well done.`
-            : `❌ Incorrect. The correct answer is: <strong>${escapeHTML(correctAnswer)}</strong>`;
+    const feedback = document.getElementById("quizFeedbackArea");
+    const nextBtn = document.getElementById("quizNextBtn");
+
+    if (isCorrect) {
+        quizScore++;
+        btn.classList.add("correct");
+        if (feedback) {
+            feedback.className = "quiz-feedback success";
+            feedback.textContent = "✓ Correct! Great job.";
+        }
+    } else {
+        btn.classList.add("incorrect");
+        if (feedback) {
+            feedback.className = "quiz-feedback error";
+            feedback.textContent = `✗ Incorrect. The correct answer is: ${q.answer}`;
+        }
+        document.querySelectorAll(".quiz-option").forEach(optBtn => {
+            const optText = optBtn.querySelector(".opt-text").textContent;
+            if (optText === q.answer) optBtn.classList.add("correct");
+        });
     }
 
-    // Add Next button
-    const container = document.querySelector(".quiz-container");
-    if (container) {
-        const nextBtn = document.createElement("button");
-        nextBtn.className = "button primary-button next-q-btn";
-        nextBtn.textContent = currentQuizIndex + 1 < quizQuestions.length ? "Next Question →" : "See Results";
-        nextBtn.onclick = advanceQuiz;
-        container.appendChild(nextBtn);
-    }
+    if (feedback) feedback.style.display = "block";
+    if (nextBtn) nextBtn.style.display = "inline-flex";
+
+    const scoreEl = document.getElementById("quizHeaderScore");
+    if (scoreEl) scoreEl.textContent = `Score: ${quizScore}/${quizQuestions.length}`;
 }
 
 function advanceQuiz() {
     currentQuizIndex++;
-    const result = document.getElementById("aiResult");
-    const header = result.querySelector(".ai-output-header");
-    const headerHTML = header ? header.outerHTML : "";
-    result.innerHTML = headerHTML + renderQuizQuestion();
+    renderQuizQuestionOnPage();
 }
 
-function renderQuizResults() {
-    const pct = Math.round((quizScore / quizQuestions.length) * 100);
-    const emoji = pct >= 80 ? "🎉" : pct >= 50 ? "👍" : "📚";
-    return `
-        <div class="quiz-results">
-            <span class="results-icon">${emoji}</span>
-            <h3>${pct >= 80 ? "Excellent work!" : pct >= 50 ? "Good effort!" : "Keep studying!"}</h3>
-            <p class="score-summary">You scored <strong>${quizScore} out of ${quizQuestions.length}</strong> (${pct}%)</p>
-            <div class="results-actions">
-                <button class="button primary-button" onclick="restartQuiz()">Retake Quiz</button>
+function retakeQuiz() {
+    currentQuizIndex = 0;
+    quizScore = 0;
+    const scoreEl = document.getElementById("quizHeaderScore");
+    if (scoreEl) scoreEl.textContent = `Score: 0/${quizQuestions.length}`;
+    renderQuizQuestionOnPage();
+}
+
+// ─────────────────────────────────────────────
+// SUB-PAGE 4: Q&A MESSAGE SANDBOX
+// ─────────────────────────────────────────────
+
+function openQAPage(initialAnswer, provider, model) {
+    const titleEl = document.getElementById("qaDocTitle");
+    const metaEl = document.getElementById("qaDocMeta");
+    if (titleEl) titleEl.textContent = activeDocumentTitle;
+    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+
+    const history = document.getElementById("qaChatHistory");
+    if (history) {
+        history.innerHTML = `
+            <div style="display:flex; gap:12px; align-items:flex-start;">
+                <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">🤖</span>
+                <div style="flex:1;">
+                    <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">Gemini Study Helper</strong>
+                    <p style="margin:0; font-size:0.95rem;">Hello! I am ready to answer any questions about the document. Ask me anything below.</p>
+                </div>
+            </div>
+        `;
+    }
+
+    if (initialAnswer) {
+        const studentQ = document.getElementById("studentQuestion").value.trim() || "What are the main concepts?";
+        appendQAMessage("student", studentQ);
+        appendQAMessage("gemini", initialAnswer);
+    }
+
+    window.location.hash = "#study-qa";
+}
+
+function appendQAMessage(sender, text) {
+    const history = document.getElementById("qaChatHistory");
+    if (!history) return;
+
+    const isStudent = sender === "student";
+    const avatar = isStudent ? "🎓" : "🤖";
+    const name = isStudent ? "You" : "Gemini Study Helper";
+    const bg = isStudent ? "rgba(40,35,30,0.05)" : "transparent";
+
+    const msgHTML = `
+        <div style="display:flex; gap:12px; align-items:flex-start; background:${bg}; padding:10px; border-radius:var(--radius);">
+            <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">${avatar}</span>
+            <div style="flex:1;">
+                <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">${name}</strong>
+                <p style="margin:0; font-size:0.95rem; white-space:pre-wrap;">${escapeHTML(text)}</p>
             </div>
         </div>
     `;
+
+    history.insertAdjacentHTML("beforeend", msgHTML);
+    history.scrollTop = history.scrollHeight;
 }
 
-function restartQuiz() {
-    currentQuizIndex = 0;
-    quizScore = 0;
-    const result = document.getElementById("aiResult");
-    const header = result.querySelector(".ai-output-header");
-    const headerHTML = header ? header.outerHTML : "";
-    result.innerHTML = headerHTML + renderQuizQuestion();
+async function sendFollowUpQA() {
+    const input = document.getElementById("qaInputBox");
+    if (!input) return;
+    const question = input.value.trim();
+    if (!question) return;
+
+    appendQAMessage("student", question);
+    input.value = "";
+
+    const history = document.getElementById("qaChatHistory");
+    const loadingId = `qa-loading-${Date.now()}`;
+    const loadingHTML = `
+        <div id="${loadingId}" style="display:flex; gap:12px; align-items:flex-start; padding:10px;">
+            <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">🤖</span>
+            <div style="flex:1;">
+                <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">Gemini Study Helper</strong>
+                <div class="spinner" style="width:20px; height:20px; border-width:2px;"></div>
+            </div>
+        </div>
+    `;
+    if (history) {
+        history.insertAdjacentHTML("beforeend", loadingHTML);
+        history.scrollTop = history.scrollHeight;
+    }
+
+    try {
+        const data = await apiJSON(`/documents/${activeDocumentId}/ai/qa`, {
+            language: document.getElementById("studyLanguage").value,
+            question: question
+        });
+
+        const loadEl = document.getElementById(loadingId);
+        if (loadEl) loadEl.remove();
+
+        if (data.success) {
+            appendQAMessage("gemini", data.output);
+            await viewDocument(activeDocumentId);
+        } else {
+            appendQAMessage("gemini", `Error: ${data.message}`);
+        }
+    } catch (e) {
+        const loadEl = document.getElementById(loadingId);
+        if (loadEl) loadEl.remove();
+        appendQAMessage("gemini", `Error: ${e.message}`);
+    }
+}
+
+function clearQAChat() {
+    const history = document.getElementById("qaChatHistory");
+    if (history) {
+        history.innerHTML = `
+            <div style="display:flex; gap:12px; align-items:flex-start;">
+                <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">🤖</span>
+                <div style="flex:1;">
+                    <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">Gemini Study Helper</strong>
+                    <p style="margin:0; font-size:0.95rem;">Sandbox cleared. Ask me any study question about this document.</p>
+                </div>
+            </div>
+        `;
+    }
+}
+
+// ─────────────────────────────────────────────
+// SUB-PAGE 5: ASSIGNMENT
+// ─────────────────────────────────────────────
+
+function openAssignmentPage(text, provider, model) {
+    const titleEl = document.getElementById("assignDocTitle");
+    const metaEl = document.getElementById("assignDocMeta");
+    const contentEl = document.getElementById("assignmentContentArea");
+    if (titleEl) titleEl.textContent = activeDocumentTitle;
+    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (contentEl) contentEl.innerHTML = renderMarkdown(text);
+    window.location.hash = "#study-assignment";
+}
+
+function copyAssignmentToClipboard() {
+    const area = document.getElementById("assignmentContentArea");
+    if (!area) return;
+    navigator.clipboard.writeText(area.innerText);
+    alert("Assignment guide copied to clipboard! 📋");
 }
 
 // ─────────────────────────────────────────────

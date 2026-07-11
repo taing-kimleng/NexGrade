@@ -328,6 +328,132 @@
             </div>
         </section>
 
+        <!-- ═══════════════════════════════ SUB-PAGE: STUDY SUMMARY ═══════════════════════════════ -->
+        <section id="study-summary" class="section">
+            <div class="section-heading">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
+                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="copySummaryToClipboard()">📋 Copy to Clipboard</button>
+                </div>
+                <p class="eyebrow" id="summaryDocMeta">Document Summary</p>
+                <h2 id="summaryDocTitle">Smart Summary Guide</h2>
+            </div>
+            <div class="panel">
+                <div id="summaryContentArea" class="ai-markdown-content">
+                    <!-- Dynamic Summary content goes here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════════════════════ SUB-PAGE: STUDY FLASHCARDS ═══════════════════════════════ -->
+        <section id="study-flashcards" class="section">
+            <div class="section-heading">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
+                    <div class="session-pill" style="font-size:0.75rem;">Interactive Focus Mode</div>
+                </div>
+                <p class="eyebrow" id="flashcardsDocMeta">Vocabulary &amp; Key Terms</p>
+                <h2 id="flashcardsDocTitle">Flashcard Deck</h2>
+            </div>
+            <div class="workspace-grid" style="grid-template-columns: 1.3fr 0.7fr;">
+                <div class="panel">
+                    <div id="flashcardsContainerArea">
+                        <!-- Dynamic flashcards area -->
+                    </div>
+                </div>
+                <div class="panel" style="gap:20px;">
+                    <div class="panel-header">
+                        <span class="panel-icon">📊</span>
+                        <h3>Study Progress</h3>
+                    </div>
+                    <div class="quiz-progress-bar" style="margin-bottom:10px;">
+                        <div class="quiz-progress-fill" id="fcProgressBar" style="width:0%;"></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.88rem; font-weight:700;">
+                        <span>Progress:</span>
+                        <span id="fcProgressPercent">0%</span>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+                        <div style="display:flex; justify-content:space-between; padding:10px; background:var(--surface2); border-radius:var(--radius); border:1.5px solid var(--border);">
+                            <span style="font-weight:700; color:var(--green);">✓ Mastered</span>
+                            <span id="fcCountMastered" style="font-weight:800; color:var(--green);">0</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:10px; background:var(--surface2); border-radius:var(--radius); border:1.5px solid var(--border);">
+                            <span style="font-weight:700; color:var(--gold);">★ Review Later</span>
+                            <span id="fcCountReview" style="font-weight:800; color:var(--gold);">0</span>
+                        </div>
+                    </div>
+                    <div style="font-size:0.8rem; color:var(--muted); line-height:1.5; margin-top:10px;">
+                        💡 <strong>Keyboard Shortcuts:</strong><br>
+                        • <strong>Spacebar</strong> to flip card<br>
+                        • <strong>Left Arrow</strong> for previous card<br>
+                        • <strong>Right Arrow</strong> for next card
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════════════════════ SUB-PAGE: STUDY QUIZ ═══════════════════════════════ -->
+        <section id="study-quiz" class="section">
+            <div class="section-heading">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
+                    <span id="quizHeaderScore" class="quiz-score-pill">Score: 0/0</span>
+                </div>
+                <p class="eyebrow" id="quizDocMeta">Practice Assessment</p>
+                <h2 id="quizDocTitle">Knowledge Check</h2>
+            </div>
+            <div class="panel" style="max-width:800px; margin:0 auto;">
+                <div id="quizContainerArea">
+                    <!-- Dynamic quiz area -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════════════════════ SUB-PAGE: STUDY Q&A ═══════════════════════════════ -->
+        <section id="study-qa" class="section">
+            <div class="section-heading">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
+                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="clearQAChat()">🧹 Clear Sandbox</button>
+                </div>
+                <p class="eyebrow" id="qaDocMeta">Gemini Q&amp;A Sandbox</p>
+                <h2 id="qaDocTitle">Ask Document Anything</h2>
+            </div>
+            <div class="panel" style="min-height:500px; display:flex; flex-direction:column; justify-content:space-between;">
+                <div id="qaChatHistory" style="flex:1; overflow-y:auto; padding:10px; max-height:400px; display:flex; flex-direction:column; gap:16px; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--surface2); margin-bottom:16px;">
+                    <div style="display:flex; gap:12px; align-items:flex-start;">
+                        <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">🤖</span>
+                        <div style="flex:1;">
+                            <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">Gemini Study Helper</strong>
+                            <p style="margin:0; font-size:0.95rem;">Hello! Ask me any specific question about this document, and I'll extract relevant points and details to guide you.</p>
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex; gap:12px;">
+                    <input id="qaInputBox" type="text" placeholder="Type a follow-up question here..." onkeydown="if(event.key === 'Enter') sendFollowUpQA()" style="flex:1;">
+                    <button class="button primary-button" style="padding:0 24px;" onclick="sendFollowUpQA()" id="qaSendBtn">Ask Gemini</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════════════════════ SUB-PAGE: STUDY ASSIGNMENT ═══════════════════════════════ -->
+        <section id="study-assignment" class="section">
+            <div class="section-heading">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
+                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="copyAssignmentToClipboard()">📋 Copy Guide</button>
+                </div>
+                <p class="eyebrow" id="assignDocMeta">Assignment Guide</p>
+                <h2 id="assignDocTitle">Homework Planner</h2>
+            </div>
+            <div class="panel">
+                <div id="assignmentContentArea" class="ai-markdown-content">
+                    <!-- Dynamic Assignment helper output -->
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <footer class="site-footer">
