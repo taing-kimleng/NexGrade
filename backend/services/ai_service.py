@@ -52,11 +52,12 @@ def _extract_definitions(text):
         line = line.strip()
         if len(line) < 15:
             continue
-        # Match term: description or term - description
-        match = re.match(r"^([^:\-\n\t]{3,40})\s*[:\-]\s*(.+)$", line)
+        # Match term: description or term - description (allowing optional prefix numbers like '1. ')
+        # Only allow alphabet and spaces in the term to filter out layout fragments
+        match = re.match(r"^(\d+\.\s*)?([A-Z\u00C0-\u017F\u1780-\u17FF][a-zA-Z\s\(\)\-\u00C0-\u017F\u1780-\u17FF]{2,35})\s*[:\-—]\s*(.+)$", line)
         if match:
-            term = match.group(1).strip()
-            desc = match.group(2).strip()
+            term = match.group(2).strip() # Extract only the clean term, discarding the leading number
+            desc = match.group(3).strip()
             # Exclude full sentences starting with common verbs/articles to focus on noun terms
             words = term.split()
             term_lower = term.lower()
@@ -79,44 +80,73 @@ def _fallback_summary(text, language):
     heading = "Smart Summary" if language == "en" else "សេចក្តីសង្ខេប"
     summary_parts = []
     
-    # Try to extract headers/chapter title from top lines
-    sections = []
-    for line in text.split("\n")[:40]:
-        line = line.strip()
-        if re.match(r"^(Chapter|Section|Unit|Part|Module)\s+\d+.*$", line, re.IGNORECASE) or (len(line) < 60 and line.isupper() and len(line) > 5):
-            sections.append(line)
-            
-    if sections:
-        sec_title = " / ".join(sections[:3])
-        summary_parts.append(f"### 📖 {sec_title}\n")
+    # 1. Overview
+    sentences = _sentences(text, 100)
+    overview_sents = [s for s in sentences if len(s) > 40][:3]
+    if not overview_sents:
+        overview_sents = [sentences[0]] if sentences else ["This document covers core academic concepts."]
         
+    summary_parts.append("## 📖 Overview")
+    summary_parts.append(" ".join(overview_sents))
+    summary_parts.append("\n---")
+    
+    # 2. Key Concepts & Definitions
     if defs:
-        summary_parts.append("#### 🔑 Key Concepts & Definitions")
-        for term, desc in defs[:20]:
+        summary_parts.append("\n## 🗂️ Key Concepts & Definitions")
+        for term, desc in defs[:15]:
             summary_parts.append(f"- **{term}**: {desc}")
-    else:
-        # Fallback to general sentences
-        sentences = _sentences(text, 15)
-        summary_parts.append("#### 📝 Core Study Points")
-        for sentence in sentences:
-            summary_parts.append(f"- {sentence}")
-            
-    # Include sentences with educational impact
+        summary_parts.append("\n---")
+        
+    # 3. Core Topics & Outline (Divided into equal chunks to cover 100% of the document content)
+    summary_parts.append("\n## 📚 Core Topics & Outline")
+    # Split text into 5 chunks
+    total_len = len(text)
+    chunk_size = max(total_len // 5, 500)
+    for i in range(5):
+        start = i * chunk_size
+        if start >= total_len:
+            break
+        end = min(start + chunk_size, total_len)
+        chunk_text = text[start:end]
+        chunk_sents = _sentences(chunk_text, 10)
+        valid_sents = [s for s in chunk_sents if len(s) > 35]
+        if valid_sents:
+            # Select first 2 sentences of this chunk to represent it
+            for s in valid_sents[:2]:
+                # Prevent duplication with definitions
+                if defs and any(term in s for term, _ in defs[:5]):
+                    continue
+                summary_parts.append(f"- {s}")
+                
+    summary_parts.append("\n---")
+    
+    # 4. Exam Preparation Tips
+    summary_parts.append("\n## ⭐ Exam Preparation Tips")
     important_sentences = []
-    all_sentences = re.split(r"(?<=[.!?])\s+", text.strip())
-    for s in all_sentences:
-        s = s.strip()
-        if any(w in s.lower() for w in ["important", "consequence", "theory", "development", "process", "result", "benefit"]):
+    for s in sentences:
+        s_lower = s.lower()
+        if any(w in s_lower for w in ["important", "consequence", "theory", "development", "process", "result", "benefit", "key"]):
             if 35 < len(s) < 250:
                 important_sentences.append(s)
-                if len(important_sentences) >= 8:
+                if len(important_sentences) >= 5:
                     break
                     
-    if important_sentences:
-        summary_parts.append("\n#### 💡 Core Learning Insights")
-        for s in important_sentences:
-            summary_parts.append(f"- {s}")
-            
+    tips = [f"- {s}" for s in important_sentences]
+    while len(tips) < 4:
+        tips.append("- Focus on all key concepts and definitions from the text.")
+        tips.append("- Pay close attention to processes, models, and real-world examples.")
+        tips.append("- Use active recall flashcards to review terminology regularly.")
+        
+    summary_parts.append("\n".join(tips[:5]))
+    summary_parts.append("\n---")
+    
+    # 5. Study Insight
+    if defs:
+        insight_term, insight_desc = defs[0]
+        summary_parts.append(f"\n> 💡 **Study Insight**: **{insight_term}** — {insight_desc}")
+    else:
+        summary_parts.append("\n> 💡 **Study Insight**: Focus on understanding relationships between concepts rather than memorizing isolated facts.")
+        
     return f"## {heading}\n\n" + "\n\n".join(summary_parts)
 
 
