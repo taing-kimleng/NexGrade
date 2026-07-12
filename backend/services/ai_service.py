@@ -50,13 +50,13 @@ def _extract_definitions(text):
 
 
 def _extract_colon_definitions(sentences):
-    """Extract term: definition pairs using ONLY colons (not hyphens) to avoid breaking compound terms."""
+    """Extract term-definition pairs supporting colons, space-separated hyphens, and em-dashes as separators."""
     definitions = []
     seen_terms = set()
     for s in sentences:
         s = s.strip()
-        # Only split on colons, and only if the left side looks like a short term phrase
-        match = re.match(r"^([A-Z][^:]{2,40}):\s*(.{20,})$", s)
+        # Match term: definition, term - definition, or term — definition (preventing compound word splits)
+        match = re.match(r"^([A-Z][^:\-—]{2,40})(?:\s*:\s*|\s+[-—]\s+)(.{15,})$", s)
         if match:
             term = match.group(1).strip()
             # Strip bullets/noise
@@ -66,7 +66,7 @@ def _extract_colon_definitions(sentences):
             if (1 <= len(term.split()) <= 6
                     and _is_valid_term(term)
                     and term_lower not in seen_terms
-                    and not any(w in term_lower for w in ["is", "are", "the", "were", "was", "this", "that"])):
+                    and not any(w in term_lower.split() for w in ["is", "are", "the", "were", "was", "this", "that"])):
                 seen_terms.add(term_lower)
                 definitions.append((term, desc))
     return definitions
@@ -244,19 +244,57 @@ def _extract_definitions_from_summary(summary_text):
 
 
 def _fallback_flashcards(text):
-    summary_text = _fallback_summary(text, "en")
-    defs = _extract_definitions_from_summary(summary_text)
+    sentences = _split_into_sentences(text)
+    definitions = _extract_colon_definitions(sentences)
+    
+    # 1. If we have fewer than 12 definitions, try mining for sentence definitions (e.g., "term refers to...")
+    seen_terms = {t.lower() for t, _ in definitions}
+    if len(definitions) < 12:
+        for s in sentences:
+            s_clean = s.strip()
+            # Avoid repeating already found terms
+            if any(term in s_clean for term, _ in definitions):
+                continue
+            for ind in [" refers to ", " is defined as ", " refers to the ", " is the study of "]:
+                if ind in s_clean:
+                    parts = s_clean.split(ind, 1)
+                    term = parts[0].strip()
+                    desc = parts[1].strip()
+                    if 2 <= len(term.split()) <= 5 and len(desc) >= 15:
+                        term_cap = term.capitalize()
+                        if term_cap.lower() not in seen_terms:
+                            seen_terms.add(term_cap.lower())
+                            definitions.append((term_cap, desc))
+                            break
+            if len(definitions) >= 12:
+                break
+                
+    # 2. If we still have fewer than 6, pad with key concepts parsed directly from content lines
+    if len(definitions) < 6:
+        for s in sentences:
+            if len(s) > 50 and not any(term in s for term, _ in definitions):
+                words = s.split()
+                if len(words) > 8:
+                    q = " ".join(words[:4]) + "..."
+                    a = s
+                    definitions.append((q, a))
+            if len(definitions) >= 12:
+                break
+
     cards = []
-    for term, desc in defs:
+    for term, desc in definitions[:12]:
         cards.append({
             "question": term,
             "answer": desc
         })
+        
+    # Safeguard
     if not cards:
         cards.append({
             "question": "Cognitive Development",
             "answer": "The progression of logical thinking and reasoning ability."
         })
+        
     return json.dumps(cards, indent=2)
 
 
