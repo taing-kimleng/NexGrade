@@ -1,116 +1,140 @@
-# Study Center - Production Setup & Deployment Guide
+# Study Center — AI-Powered Collaborative Study Platform
 
-An AI-powered collaborative study platform that allows university students to upload lecture PDFs, extract text, generate interactive study tools (summaries, flashcards, quizzes, Q&A), and share notes via public feeds or private links.
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![Supabase](https://img.shields.io/badge/Database-Supabase-3ECF8E.svg?style=flat&logo=supabase)](https://supabase.com)
+[![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-4285F4.svg?style=flat&logo=googlegemini)](https://aistudio.google.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## Project Structure
+An advanced web application built for university students to streamline text-based PDF lecture extraction, generate interactive study tools, and share notes via a public community feed or secure private access links.
+
+Designed with a **premium Japanese minimalist aesthetic** supporting both dark and light modes, Zen mode toggles, and Pomodoro focus timers.
+
+---
+
+## 📂 Project Architecture & Directory Map
 
 ```text
 study-center/
-├── backend/            # FastAPI python backend
-│   ├── migrations/     # Database migration scripts
-│   ├── services/       # AI (Gemini) and PDF extraction services
-│   ├── main.py         # Main entry point and routes
-│   └── test_main.py    # Backend test suite
-├── frontend/           # Vanilla HTML/CSS/JS frontend
-│   ├── index.html      # Desktop and mobile UI
-│   ├── style.css       # Layouts, themes, animations
-│   └── app.js          # Core frontend routing and logic
-└── README.md           # This document
+├── backend/                  # FastAPI Python REST API
+│   ├── migrations/           # Supabase PostgreSQL schema and RLS policies
+│   ├── services/             # Core logic layers
+│   │   ├── ai_service.py     # Gemini models & local fallback study engines
+│   │   └── pdf_service.py    # PyPDF text extraction
+│   ├── config.py             # Environment configurations (CORS, Admin keys)
+│   ├── main.py               # REST route entry points and middleware
+│   ├── requirements.txt      # Version-pinned Python dependencies
+│   ├── test_main.py          # Backend Pytest suite
+│   └── Procfile              # backend production server start configuration
+├── frontend/                 # Client SPA Application
+│   ├── index.html            # Core mobile-responsive SPA markup
+│   ├── style.css             # Layouts, themes, animations, micro-interactions
+│   └── app.js                # Router guards, local storage cache, API bindings
+├── Procfile                  # root-level production server config
+└── README.md                 # Project documentation
 ```
 
 ---
 
-## 1. Backend Setup & Local Running
+## 🚀 Key Features
 
-1. **Navigate to backend folder**:
+### 1. Smart Text Extraction
+- Upload text-based lecture notes and PDF textbooks up to 100MB.
+- Processes documents locally on the server using `PyPDF` to extract structured texts securely.
+
+### 2. Four Interactive Study Modes (Powered by Google Gemini Flash & Local Fallbacks)
+- **📋 Smart Summary**: Structured Claude-style layouts highlighting key definitions, theories, relationships, and exam tips.
+- **🗃️ Active Recall Flashcards**: Interactive flappable card decks for retention drilling.
+- **📝 Practice Quizzes**: Comprehensive multiple-choice assessments with immediate feedback sounds and scoring.
+- **💬 Q&A message Sandbox**: Grounded document-specific query sandbox translating markdown lists, tables, and bold highlights.
+- **🛡️ Limit-Resilient Fallback**: Automatically fallbacks to local line-preserving keyword matching engines if the Gemini API key runs out of daily quota.
+
+### 3. Collaborative Community Feed (GitHub-Inspired)
+- Toggle document visibility between **Private**, **Public Feed**, or **Link Only** settings.
+- Subject tagging and course code filtering.
+- Public Profiles displaying contributions and stars received.
+- Secure, tokenised private sharing links to study with friends.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technology | Purpose |
+|---|---|---|
+| **Backend** | Python 3.11 + FastAPI | Async REST API operations |
+| **AI Layer** | Google Gemini API (`gemini-flash-latest`) | Deep learning summaries, quizzes, Q&A |
+| **Database & Auth** | Supabase PostgreSQL | Secure user tables, document records, stars |
+| **Storage** | Supabase Storage Buckets | PDF binary file uploads |
+| **Frontend** | Vanilla HTML5 / CSS3 / JavaScript | Responsive single-page interface (SPA) |
+| **Deployment** | Procfiles (Uvicorn Workers) | Render, Railway, or Heroku cloud integrations |
+
+---
+
+## ⚡ Setup & Local Run Guide
+
+### Prerequisite 1: Supabase Configuration
+1. **Create Storage Bucket**:
+   - Navigate to the **Storage** tab in your Supabase dashboard.
+   - Create a new public bucket named exactly: `pdfs`.
+2. **Execute Database Schemas & Migrations**:
+   - Open the **SQL Editor** in Supabase.
+   - Run the migration files inside the `backend/migrations/` directory in order:
+     1. `001_create_documents_table.sql`
+     2. `002_full_proposal_features.sql`
+     3. `003_secure_rls_and_triggers.sql` (Creates automatic user profiles on authentication and updates document star counters).
+     4. `004_fix_anon_rls_policies.sql` (Ensures safe, anonymous access permissions for guest users).
+
+### Prerequisite 2: Gemini API key
+- Register a free API key on [Google AI Studio](https://aistudio.google.com/).
+
+### Prerequisite 3: Start the Backend Server
+1. Navigate to the backend folder:
    ```bash
    cd backend
    ```
-
-2. **Set up Python Virtual Environment**:
+2. Set up your Python virtual environment:
    ```bash
    python -m venv venv
-   venv\Scripts\activate      # On Windows
-   source venv/bin/activate   # On MacOS/Linux
+   source venv/bin/activate       # On Linux/MacOS
+   venv\Scripts\activate          # On Windows
    ```
-
-3. **Install dependencies**:
+3. Install version-pinned libraries:
    ```bash
    pip install -r requirements.txt
    ```
-
-4. **Environment Variables**:
-   Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-   Open `.env` and configure:
+4. Configure local variables inside `backend/.env` (use `backend/.env.example` as a template):
    ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
-   SUPABASE_URL=your_supabase_project_url_here
-   SUPABASE_KEY=your_supabase_anon_public_key_here
+   GEMINI_API_KEY=your_gemini_api_key
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=your-anon-public-key
+   ALLOWED_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
+   ADMIN_EMAIL=your-admin-email@domain.com
    ```
-
-5. **Start the API server**:
+5. Launch the backend development server:
    ```bash
    uvicorn main:app --reload
    ```
-   The backend will be available at: http://127.0.0.1:8000
+   *The backend will boot on: `http://127.0.0.1:8000`*
 
----
-
-## 2. Supabase Configuration (CRITICAL STEP)
-
-To make the application fully production-ready, perform the following settings in your Supabase dashboard:
-
-### A. Create Storage Bucket
-1. Go to **Storage** in the Supabase Sidebar.
-2. Click **New Bucket**.
-3. Name it exactly: `pdfs`.
-4. Make the bucket **Public** (so public URLs can read the PDFs).
-
-### B. Run Database Migrations & Triggers
-Go to **SQL Editor** in the Supabase Sidebar, click **New query**, paste and run the contents of the migration files in order:
-1. Run `backend/migrations/001_create_documents_table.sql`.
-2. Run `backend/migrations/002_full_proposal_features.sql`.
-3. Run `backend/migrations/003_secure_rls_and_triggers.sql` (implements triggers for automatic profiles, star-counter synchronizations, and advanced Row-Level Security policies).
-4. Run `backend/migrations/004_fix_anon_rls_policies.sql` (hardens row-level policies for anonymous guest access keys).
-
----
-
-## 3. Gemini Setup
-
-For real AI outputs (instead of local fallbacks), register a free key at [Google AI Studio](https://aistudio.google.com/) and paste it into your `backend/.env` file:
-```env
-GEMINI_API_KEY=AIzaSy...
-```
-The application uses the `gemini-flash-latest` model which supports structured JSON outputs to generate interactive cards and quiz widgets.
-
-### Running Backend Tests
-Ensure the backend server is validated by running:
-```bash
-pytest test_main.py
-```
-
----
-
-## 4. Frontend Local Development
-
-Simply double-click `frontend/index.html` to open it in your browser, or host it locally using:
-- **VS Code Live Server Extension** (port `5500`)
-- **Python HTTP Server**:
+### Prerequisite 4: Launch the Frontend Client
+- Open `frontend/index.html` inside VS Code using the **Live Server** extension (typically binds on `http://127.0.0.1:5500`) or host locally:
   ```bash
   cd frontend
-  python -m http.server 8080
+  python -m http.server 5500
   ```
-  Then navigate to: http://localhost:8080
 
 ---
 
-## 5. Security & Deployment Checklist
+## 🧪 Running Unit Tests
+Verify API endpoints, validations, and health states locally using `pytest`:
+```bash
+cd backend
+pytest -v
+```
 
-- **CORS Config**: Configure allowed production origins in `ALLOWED_ORIGINS` inside `.env`. The backend strictly enforces CORS to block unauthorised cross-origin API calls.
-- **API URL Hijack Prevention**: Frontend checks the `?api=` query parameters on load. Only hosts belonging to same-origin or localhost origins are accepted into local storage, blocking token-exfiltration vectors.
-- **Admin Configuration**: Exclude admin email credentials from frontend JS. Define `ADMIN_EMAIL` securely in backend environment variables to permit dynamic status page clearance.
-- **JWT Verification**: The backend calls Supabase client securely to verify user access tokens on every database action, matching matching RLS criteria.
-- **Deployment Procfiles**: The repository includes root-level and backend-level `Procfile` configurations to start the Uvicorn production server instantly on Render, Railway, or Heroku.
+---
+
+## 🔒 Production Hardening & Security Measures
+- **URL Parameter Sanitization**: Query parameter checking prevents host redirection attacks (blocks exfiltration via `?api=`).
+- **Client Sanitization**: Removed all hardcoded admin identifiers from client-side JS; admin roles are checked securely on the server via `ADMIN_EMAIL` variables.
+- **XSS Protections**: Auto-escapes document IDs dynamically inside inline template literals (`onclick` event handlers).
+- **Row-Level Security (RLS)**: PostgreSQL tables are locked down at the database level. Students can only update or delete documents they own.
