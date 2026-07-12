@@ -1,6 +1,6 @@
 # Study Center - Production Setup & Deployment Guide
 
-An AI-powered collaborative study platform that allows university students to upload lecture PDFs, extract text, generate interactive study tools (summaries, flashcards, quizzes, Q&A, assignments), and share notes via public feeds or private links.
+An AI-powered collaborative study platform that allows university students to upload lecture PDFs, extract text, generate interactive study tools (summaries, flashcards, quizzes, Q&A), and share notes via public feeds or private links.
 
 ## Project Structure
 
@@ -74,6 +74,7 @@ Go to **SQL Editor** in the Supabase Sidebar, click **New query**, paste and run
 1. Run `backend/migrations/001_create_documents_table.sql`.
 2. Run `backend/migrations/002_full_proposal_features.sql`.
 3. Run `backend/migrations/003_secure_rls_and_triggers.sql` (implements triggers for automatic profiles, star-counter synchronizations, and advanced Row-Level Security policies).
+4. Run `backend/migrations/004_fix_anon_rls_policies.sql` (hardens row-level policies for anonymous guest access keys).
 
 ---
 
@@ -83,7 +84,13 @@ For real AI outputs (instead of local fallbacks), register a free key at [Google
 ```env
 GEMINI_API_KEY=AIzaSy...
 ```
-The application uses the state-of-the-art `gemini-2.5-flash` model which supports structured JSON outputs to generate interactive cards and quiz widgets.
+The application uses the `gemini-flash-latest` model which supports structured JSON outputs to generate interactive cards and quiz widgets.
+
+### Running Backend Tests
+Ensure the backend server is validated by running:
+```bash
+pytest test_main.py
+```
 
 ---
 
@@ -102,6 +109,8 @@ Simply double-click `frontend/index.html` to open it in your browser, or host it
 
 ## 5. Security & Deployment Checklist
 
-- **CORS Config**: When deploying the backend, update `allow_origins` in `backend/main.py` to match your production domain.
-- **JWT Signature**: Backend calls `supabase.auth.get_user()` to verify the authorization header server-side, preventing token-spoofing attacks.
-- **RLS Enforced**: RLS is fully enabled on all tables, preventing guest users or foreign users from deleting, reading, or modifying private materials.
+- **CORS Config**: Configure allowed production origins in `ALLOWED_ORIGINS` inside `.env`. The backend strictly enforces CORS to block unauthorised cross-origin API calls.
+- **API URL Hijack Prevention**: Frontend checks the `?api=` query parameters on load. Only hosts belonging to same-origin or localhost origins are accepted into local storage, blocking token-exfiltration vectors.
+- **Admin Configuration**: Exclude admin email credentials from frontend JS. Define `ADMIN_EMAIL` securely in backend environment variables to permit dynamic status page clearance.
+- **JWT Verification**: The backend calls Supabase client securely to verify user access tokens on every database action, matching matching RLS criteria.
+- **Deployment Procfiles**: The repository includes root-level and backend-level `Procfile` configurations to start the Uvicorn production server instantly on Render, Railway, or Heroku.
