@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from config import ALLOWED_ORIGINS, ADMIN_EMAIL
-from services.ai_service import MODEL_NAME, generate_study_output, is_gemini_ready
+from services.ai_service import MODEL_CASCADE, generate_study_output, is_gemini_ready
 from services.pdf_service import extract_pdf_text
 from supabase_client import get_supabase
 
@@ -169,7 +169,8 @@ def get_features():
 def get_ai_status():
     return {
         "ai_provider": "Google Gemini API",
-        "model": MODEL_NAME,
+        "model": MODEL_CASCADE[0],
+        "model_cascade": MODEL_CASCADE,
         "status": "Gemini active" if is_gemini_ready() else "Gemini key missing. Local fallback study engine is active for demos.",
     }
 

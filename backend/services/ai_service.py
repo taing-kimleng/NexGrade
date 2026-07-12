@@ -6,7 +6,15 @@ from google import genai
 from config import GEMINI_API_KEY
 
 
-MODEL_NAME = "gemini-flash-latest"
+# Model cascade — tried in order from best to most available.
+# If a model hits 429 quota or is unavailable, the next one is tried automatically.
+MODEL_CASCADE = [
+    "gemini-2.5-flash",      # Best quality, newest
+    "gemini-2.0-flash",      # Good quality, widely available
+    "gemini-flash-latest",   # Alias for current stable flash
+    "gemini-2.0-flash-lite", # Lighter, higher rate limit
+    "gemini-2.5-flash-lite", # Lightest model
+]
 
 
 def is_gemini_ready():
@@ -311,21 +319,26 @@ def build_prompt(mode, text, language="en", question=None, flashcard_count=12):
             "Do not write generic advice. Everything must be grounded directly in this specific document's content."
         ),
         "flashcards": (
-            f"Create {flashcard_count} high-quality vocabulary study flashcards in {language_name} directly from the document. "
-            "Each flashcard MUST focus strictly on a key terminological concept, scientific definition, or name. "
-            "The 'question' must contain only the term itself (e.g. 'Scaffolding', 'Schema'). "
-            "The 'answer' must be its brief, clear definition or explanation based on the text. "
-            "Return ONLY a raw JSON array of objects, where each object has exactly two keys: 'question' and 'answer'. "
-            "Do not include any markdown formatting like ```json or conversational text."
+            f"You are an expert academic tutor. Create exactly {flashcard_count} high-quality study flashcards in {language_name} from the document below.\n\n"
+            "Rules:\n"
+            "- Each card must test ONE specific concept, term, theory, person, process, or fact from the document.\n"
+            "- 'question': the term or concept name ONLY (e.g. 'Scaffolding', 'Zone of Proximal Development', 'Piaget').\n"
+            "- 'answer': a clear, complete 1-3 sentence explanation that a student can learn from.\n"
+            "- Cover the FULL document — include terms from the beginning, middle, and end.\n"
+            "- Do NOT repeat concepts. Prioritize the most important and testable terms.\n\n"
+            "Return ONLY a raw JSON array with no markdown fences, no extra text. Format:\n"
+            "[{\"question\": \"Term\", \"answer\": \"Definition\"}]"
         ),
         "quiz": (
-            f"Create 10 comprehensive practice multiple-choice questions in {language_name} based on the key concepts, main arguments, and facts summarized in the document. "
-            "Each question should test reading comprehension, conceptual application, or relationships between concepts "
-            "(e.g. 'Why does...', 'What is the main finding regarding...', 'According to the text, how does...'), rather than just simple vocabulary definitions. "
-            "The distractors (wrong options) must be realistic and related to other concepts in the text. "
-            "Return ONLY a raw JSON array of objects, where each object has exactly three keys: "
-            "'question' (string), 'options' (array of 4 strings), and 'answer' (the exact string matching one of the options). "
-            "Do not include any markdown formatting like ```json or conversational text."
+            f"You are an expert academic exam writer. Create exactly 10 multiple-choice questions in {language_name} from the document below.\n\n"
+            "Rules:\n"
+            "- Test deep comprehension: application, analysis, cause-effect, compare/contrast — NOT simple recall.\n"
+            "- Use question stems like: 'According to the text...', 'Which best explains why...', 'What is the relationship between...', 'A teacher who applies X would most likely...'.\n"
+            "- All 4 options must be plausible. Wrong options must be drawn from real concepts in the document, not obviously fake.\n"
+            "- Spread questions across the ENTIRE document — beginning, middle, and end.\n"
+            "- 'answer' must exactly match one of the 4 options strings.\n\n"
+            "Return ONLY a raw JSON array with no markdown fences, no extra text. Format:\n"
+            "[{\"question\": \"...\", \"options\": [\"A\", \"B\", \"C\", \"D\"], \"answer\": \"A\"}]"
         ),
         "qa": (
             f"You are a smart academic study assistant. A student has uploaded a document and is asking a question.\n\n"
@@ -356,23 +369,35 @@ def generate_study_output(mode, text, language="en", question=None, flashcard_co
             "content": _fallback_output(mode, text, language, question, flashcard_count),
         }
 
-    try:
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = build_prompt(mode, text, language, question, flashcard_count)
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-        )
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    prompt = build_prompt(mode, text, language, question, flashcard_count)
+    last_error = None
 
-        return {
-            "provider": "Google Gemini API",
-            "model": MODEL_NAME,
-            "content": response.text or "",
-        }
-    except Exception as error:
-        # Fallback to local study engine if Gemini key has 429 quota exhaustion or other restrictions
-        return {
-            "provider": f"local-fallback (Gemini limit/error: {str(error)[:60]}...)",
-            "model": "fallback-study-engine",
-            "content": _fallback_output(mode, text, language, question, flashcard_count),
-        }
+    # Try each model in the cascade until one succeeds
+    for model_name in MODEL_CASCADE:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+            return {
+                "provider": "Google Gemini API",
+                "model": model_name,
+                "content": response.text or "",
+            }
+        except Exception as error:
+            error_str = str(error)
+            # Only continue cascade on quota/rate-limit/not-found errors
+            if any(code in error_str for code in ["429", "404", "RESOURCE_EXHAUSTED", "NOT_FOUND", "quota"]):
+                last_error = error_str
+                continue
+            # For other errors (auth, network) break immediately
+            last_error = error_str
+            break
+
+    # All models exhausted — fall back to local engine
+    return {
+        "provider": f"local-fallback (all models unavailable: {str(last_error)[:80]}...)",
+        "model": "fallback-study-engine",
+        "content": _fallback_output(mode, text, language, question, flashcard_count),
+    }
