@@ -335,21 +335,24 @@ function showSection(sectionId) {
 }
 
 function initRouter() {
-    // Every time the user opens/reloads the app, force the splash login gateway screen
-    localStorage.removeItem("study_center_guest");
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    const loggedIn = getUser();
+    const guestActive = localStorage.getItem("study_center_guest") === "true";
 
     const getHash = () => {
         const h = window.location.hash.replace("#", "") || "home";
         return h === "auth" ? "home" : h;
     };
 
-    // Always reset to gateway active mode on initialization
-    document.body.classList.add("gateway-active");
-    window.location.hash = "#home";
-    showSection("home");
-    switchAuthView("login");
+    if (loggedIn || guestActive) {
+        document.body.classList.remove("gateway-active");
+    } else {
+        document.body.classList.add("gateway-active");
+        window.location.hash = "#home";
+        switchAuthView("login");
+    }
+
+    // Load initial section
+    showSection(getHash());
 
     window.addEventListener("hashchange", () => {
         let hash = getHash();
