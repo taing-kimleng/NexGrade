@@ -1,4 +1,4 @@
-# Study Center — AI-Powered Collaborative Study Platform
+# NexGrade — AI-Powered Collaborative Study Platform
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![Supabase](https://img.shields.io/badge/Database-Supabase-3ECF8E.svg?style=flat&logo=supabase)](https://supabase.com)

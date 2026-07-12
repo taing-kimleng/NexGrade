@@ -13,7 +13,7 @@ from services.pdf_service import extract_pdf_text
 from supabase_client import get_supabase
 
 
-app = FastAPI(title="Study Center API")
+app = FastAPI(title="NexGrade API")
 MAX_PDF_SIZE = 100 * 1024 * 1024
 VALID_AI_MODES = {"summary", "flashcards", "quiz", "qa"}
 
@@ -136,7 +136,7 @@ def get_supabase_or_error():
 @app.get("/")
 def read_root():
     return {
-        "message": "Study Center API is running",
+        "message": "NexGrade API is running",
         "status": "success",
     }
 
