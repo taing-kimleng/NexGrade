@@ -230,26 +230,13 @@ def _fallback_summary(text, language):
 
 
 
-def _extract_definitions_from_summary(summary_text):
-    defs = []
-    lines = summary_text.split("\n")
-    for line in lines:
-        line = line.strip()
-        match = re.match(r"^[-*]\s+\*\*([^*]+)\*\*:\s*(.+)$", line)
-        if match:
-            term = match.group(1).strip()
-            desc = match.group(2).strip()
-            defs.append((term, desc))
-    return defs
-
-
-def _fallback_flashcards(text):
+def _fallback_flashcards(text, flashcard_count=12):
     sentences = _split_into_sentences(text)
     definitions = _extract_colon_definitions(sentences)
     
-    # 1. If we have fewer than 12 definitions, try mining for sentence definitions (e.g., "term refers to...")
+    # 1. If we have fewer than requested definitions, try mining for sentence definitions (e.g., "term refers to...")
     seen_terms = {t.lower() for t, _ in definitions}
-    if len(definitions) < 12:
+    if len(definitions) < flashcard_count:
         for s in sentences:
             s_clean = s.strip()
             # Avoid repeating already found terms
@@ -266,11 +253,11 @@ def _fallback_flashcards(text):
                             seen_terms.add(term_cap.lower())
                             definitions.append((term_cap, desc))
                             break
-            if len(definitions) >= 12:
+            if len(definitions) >= flashcard_count:
                 break
                 
-    # 2. If we still have fewer than 6, pad with key concepts parsed directly from content lines
-    if len(definitions) < 6:
+    # 2. If we still have fewer, pad with key concepts parsed directly from content lines
+    if len(definitions) < (flashcard_count // 2 + 1):
         for s in sentences:
             if len(s) > 50 and not any(term in s for term, _ in definitions):
                 words = s.split()
@@ -278,11 +265,11 @@ def _fallback_flashcards(text):
                     q = " ".join(words[:4]) + "..."
                     a = s
                     definitions.append((q, a))
-            if len(definitions) >= 12:
+            if len(definitions) >= flashcard_count:
                 break
 
     cards = []
-    for term, desc in definitions[:12]:
+    for term, desc in definitions[:flashcard_count]:
         cards.append({
             "question": term,
             "answer": desc
@@ -299,35 +286,82 @@ def _fallback_flashcards(text):
 
 
 def _fallback_quiz(text):
-    clean_text = re.sub(r'\s+', ' ', text).strip()
-    sentences = re.split(r'(?<=[.!?])\s+', clean_text)
+    sentences = _split_into_sentences(text)
+    definitions = _extract_colon_definitions(sentences)
     
-    # Filter out sentences that look like titles or web links
-    cleaned_sents = []
+    # Try to extract text-mined definitions to get a rich vocabulary base
+    seen_terms = {t.lower() for t, _ in definitions}
     for s in sentences:
-        s = s.strip()
-        if len(s) > 40 and not s.startswith("http") and not s.startswith("#") and ":" not in s[:10]:
-            cleaned_sents.append(s)
-            
+        s_clean = s.strip()
+        if any(term in s_clean for term, _ in definitions):
+            continue
+        for ind in [" refers to ", " is defined as ", " refers to the ", " is the study of "]:
+            if ind in s_clean:
+                parts = s_clean.split(ind, 1)
+                term = parts[0].strip()
+                desc = parts[1].strip()
+                if 2 <= len(term.split()) <= 5 and len(desc) >= 15:
+                    term_cap = term.capitalize()
+                    if term_cap.lower() not in seen_terms:
+                        seen_terms.add(term_cap.lower())
+                        definitions.append((term_cap, desc))
+                        break
+    
     questions = []
-    for i, sent in enumerate(cleaned_sents[:10]):
-        # Formulate general comprehension/conceptual questions based on the summary facts
-        options = [
-            sent,
-            "This concept is invalid or directly refuted by the source material.",
-            "This statement represents a common misconception that is not supported by the document.",
-            "This detail refers to a secondary theory not covered in the active summary."
-        ]
-        # Rotate options to randomize answer
-        rot = i % 4
-        options = options[rot:] + options[:rot]
+    
+    # 1. First Pass: Generate high-quality definition matching questions
+    all_descs = [desc for _, desc in definitions]
+    for idx, (term, desc) in enumerate(definitions):
+        # Retrieve wrong answers from other terms in the document for real conceptual testing
+        distractors = [d for d in all_descs if d != desc]
+        
+        # Pad with general academic distractors if we have too few terms
+        while len(distractors) < 3:
+            distractors.append(f"A cognitive framework that is unrelated to the scope of {term}.")
+            distractors.append("A secondary hypothesis refuted by the active study context.")
+            distractors.append("An invalid term detail not supported by the document facts.")
+            
+        opts = [desc] + distractors[:3]
+        # Shuffle options randomly based on the index position
+        rot = idx % 4
+        opts = opts[rot:] + opts[:rot]
         
         questions.append({
-            "question": f"Based on the document facts and key points, which of the following is correct regarding this concept:\n\n\"{sent[:130]}...\"?",
-            "options": options,
-            "answer": sent
+            "question": f"Based on the study materials, which option correctly defines or describes '{term}'?",
+            "options": opts,
+            "answer": desc
         })
-        
+        if len(questions) >= 10:
+            break
+            
+    # 2. Second Pass: Generate comprehension questions from key informative sentences
+    if len(questions) < 10:
+        info_sentences = []
+        for s in sentences:
+            s_lower = s.lower()
+            if any(keyword in s_lower for keyword in [" explains ", " indicates ", " suggests ", " is a ", " are the "]):
+                if len(s) > 50 and not any(term in s for term, _ in definitions):
+                    info_sentences.append(s)
+                    
+        for idx, sent in enumerate(info_sentences):
+            opts = [
+                sent,
+                "This statement represents a common misconception that is not supported by the document.",
+                "This detail refers to a secondary study theory not covered in the active summary.",
+                "This concept is invalid or directly refuted by the source material."
+            ]
+            rot = (idx + len(questions)) % 4
+            opts = opts[rot:] + opts[:rot]
+            
+            questions.append({
+                "question": f"Based on the document facts and key points, which of the following is correct regarding this concept:\n\n\"{sent[:130]}...\"?",
+                "options": opts,
+                "answer": sent
+            })
+            if len(questions) >= 10:
+                break
+
+    # Safeguard
     if not questions:
         questions.append({
             "question": "Which of the following is correct regarding cognitive development?",
@@ -335,7 +369,7 @@ def _fallback_quiz(text):
                 "It involves the progression of logical thinking and reasoning ability.",
                 "It is completely unaffected by social experiences.",
                 "It stops completely after early childhood.",
-                "It is purely determined by physical growth."
+                "It is a purely physiological process without cognitive aspects."
             ],
             "answer": "It involves the progression of logical thinking and reasoning ability."
         })
@@ -416,12 +450,12 @@ def _fallback_answer(text, question):
 
 
 
-def _fallback_output(mode, text, language, question=None, assignment_question=None):
+def _fallback_output(mode, text, language, question=None, flashcard_count=12):
     if mode == "summary":
         return _fallback_summary(text, language)
 
     if mode == "flashcards":
-        return _fallback_flashcards(text)
+        return _fallback_flashcards(text, flashcard_count)
 
     if mode == "quiz":
         return _fallback_quiz(text)
@@ -432,7 +466,7 @@ def _fallback_output(mode, text, language, question=None, assignment_question=No
     return "Unsupported study mode."
 
 
-def build_prompt(mode, text, language="en", question=None, assignment_question=None):
+def build_prompt(mode, text, language="en", question=None, flashcard_count=12):
     language_name = "Khmer" if language == "km" else "English"
     source_text = _trim_text(text)
 
@@ -472,7 +506,7 @@ def build_prompt(mode, text, language="en", question=None, assignment_question=N
             "Do not write generic advice. Everything must be grounded directly in this specific document's content."
         ),
         "flashcards": (
-            f"Create 12 high-quality vocabulary study flashcards in {language_name} directly from the document. "
+            f"Create {flashcard_count} high-quality vocabulary study flashcards in {language_name} directly from the document. "
             "Each flashcard MUST focus strictly on a key terminological concept, scientific definition, or name. "
             "The 'question' must contain only the term itself (e.g. 'Scaffolding', 'Schema'). "
             "The 'answer' must be its brief, clear definition or explanation based on the text. "
@@ -509,17 +543,17 @@ def build_prompt(mode, text, language="en", question=None, assignment_question=N
     return f"{instruction}\n\nDocument text:\n{source_text}"
 
 
-def generate_study_output(mode, text, language="en", question=None, assignment_question=None):
+def generate_study_output(mode, text, language="en", question=None, flashcard_count=12):
     if not is_gemini_ready():
         return {
             "provider": "local-fallback",
             "model": "fallback-study-engine",
-            "content": _fallback_output(mode, text, language, question, assignment_question),
+            "content": _fallback_output(mode, text, language, question, flashcard_count),
         }
 
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = build_prompt(mode, text, language, question, assignment_question)
+        prompt = build_prompt(mode, text, language, question, flashcard_count)
         response = client.models.generate_content(
             model=MODEL_NAME,
             contents=prompt,
@@ -535,5 +569,5 @@ def generate_study_output(mode, text, language="en", question=None, assignment_q
         return {
             "provider": f"local-fallback (Gemini limit/error: {str(error)[:60]}...)",
             "model": "fallback-study-engine",
-            "content": _fallback_output(mode, text, language, question, assignment_question),
+            "content": _fallback_output(mode, text, language, question, flashcard_count),
         }

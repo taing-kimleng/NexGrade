@@ -49,6 +49,7 @@ class ProfileRequest(BaseModel):
 class AIRequest(BaseModel):
     language: str = "en"
     question: str | None = None
+    flashcard_count: int | None = 12
 
 
 class ShareRequest(BaseModel):
@@ -559,6 +560,7 @@ def generate_ai_output(document_id: str, mode: str, payload: AIRequest, authoriz
             text=text,
             language=payload.language,
             question=payload.question,
+            flashcard_count=payload.flashcard_count,
         )
 
         save_response = (

@@ -262,12 +262,23 @@
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:20px; flex-wrap:wrap;">
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span style="font-size:0.85rem; font-weight:700; color:var(--muted);">Output Language:</span>
-                            <select id="studyLanguage" style="min-height:38px; border-radius:10px; font-weight:600; padding:0 12px;">
-                                <option value="en">English Response</option>
-                                <option value="km">Khmer Response</option>
-                            </select>
+                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:0.85rem; font-weight:700; color:var(--muted);">Output Language:</span>
+                                <select id="studyLanguage" style="min-height:38px; border-radius:10px; font-weight:600; padding:0 12px; border: 1.5px solid var(--border); background: var(--surface2);">
+                                    <option value="en">English Response</option>
+                                    <option value="km">Khmer Response</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:0.85rem; font-weight:700; color:var(--muted);">Flashcards:</span>
+                                <select id="flashcardCount" style="min-height:38px; border-radius:10px; font-weight:600; padding:0 12px; border: 1.5px solid var(--border); background: var(--surface2);">
+                                    <option value="6">6 Cards</option>
+                                    <option value="12" selected>12 Cards</option>
+                                    <option value="18">18 Cards</option>
+                                    <option value="24">24 Cards</option>
+                                </select>
+                            </div>
                         </div>
                         <button class="button secondary-button" type="button" onclick="createPrivateLink()" id="privateLinkBtn" style="min-height:38px; padding:0 16px; border-radius:10px;">🔗 Share Link</button>
                     </div>

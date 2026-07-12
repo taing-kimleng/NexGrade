@@ -938,7 +938,8 @@ async function generateAI(mode) {
     const questionEl = document.getElementById("studentQuestion");
     const question = questionEl ? questionEl.value.trim() : "";
     const language = document.getElementById("studyLanguage").value;
-    const body = { language, question };
+    const flashcardCount = document.getElementById("flashcardCount")?.value || "12";
+    const body = { language, question, flashcard_count: parseInt(flashcardCount, 10) };
 
     const resultBox = document.getElementById("aiResult");
     if (resultBox) {
