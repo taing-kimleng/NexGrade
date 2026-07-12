@@ -15,18 +15,39 @@
     <!-- ═══════════════════════════════ HEADER ═══════════════════════════════ -->
     <header class="app-header">
         <nav class="nav-shell" aria-label="Primary navigation">
-            <a class="logo" href="#home" id="logoLink">Study Center</a>
+            <a class="logo" href="#home" id="logoLink" style="font-weight:900; background:linear-gradient(135deg, var(--accent) 0%, var(--gold) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;">🎓 StudyHub</a>
+            
+            <div id="navSearchWrap" style="display:flex; align-items:center; gap:8px; flex:1; max-width:280px; position:relative; margin:0 20px;">
+                <span style="position:absolute; left:12px; color:var(--muted); font-size:0.9rem; pointer-events:none;">🔍</span>
+                <input id="navSearchInput" type="text" placeholder="Search your library..." style="width:100%; height:36px; padding-left:36px; padding-right:12px; border-radius:20px; font-size:0.85rem; border:1.5px solid var(--border); background:var(--surface2);" oninput="handleNavSearch()">
+            </div>
+
             <div class="nav-links" id="navLinks">
                 <a href="#home">Home</a>
                 <a href="#workspace">Workspace</a>
                 <a href="#library">Library</a>
                 <a href="#feed">Public Feed</a>
-                <a href="#profile">Profile</a>
-                <a href="#auth" id="authNavLink">Sign In</a>
             </div>
-            <div class="nav-right">
-                <div class="session-pill" id="sessionPill">Guest mode</div>
-                <button id="themeToggle" class="theme-toggle-btn" aria-label="Toggle theme" title="Toggle theme">☾</button>
+            
+            <div class="nav-right" style="position:relative;">
+                <button id="themeToggle" class="theme-toggle-btn" aria-label="Toggle theme" title="Toggle theme" style="margin-right:8px;">☾</button>
+                
+                <!-- Profile dropdown container -->
+                <div class="nav-user-dropdown" id="navUserDropdown" style="display:inline-block; position:relative;">
+                    <button class="nav-avatar-btn" id="navAvatarBtn" onclick="toggleNavDropdown(event)" style="width:40px; height:40px; border-radius:50%; background:var(--accent-soft); border:1.5px solid var(--border); font-size:1.1rem; font-weight:800; color:var(--accent); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; position:relative;">
+                        <span id="navAvatarText">G</span>
+                        <span class="status-dot" id="navAvatarStatus" style="position:absolute; bottom:0; right:0; width:10px; height:10px; border-radius:50%; background:#9ca3af; border:2px solid var(--surface);"></span>
+                    </button>
+                    
+                    <div class="dropdown-menu" id="navDropdownMenu" style="display:none; position:absolute; right:0; top:46px; background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow-lg); min-width:200px; z-index:1000; padding:8px 0;">
+                        <div class="dropdown-header" id="navDropdownEmail" style="padding:10px 16px; border-bottom:1.5px solid var(--border); font-size:0.8rem; font-weight:700; color:var(--muted); overflow-wrap:anywhere;">Guest mode</div>
+                        <a href="#profile" class="dropdown-item" onclick="closeNavDropdown()" style="display:block; padding:10px 16px; font-size:0.88rem; color:var(--charcoal); transition:background var(--transition); text-decoration:none;">👤 Profile Settings</a>
+                        <a href="#library" class="dropdown-item" onclick="closeNavDropdown()" style="display:block; padding:10px 16px; font-size:0.88rem; color:var(--charcoal); transition:background var(--transition); text-decoration:none;">📚 My Library</a>
+                        <a href="#workspace" class="dropdown-item" onclick="closeNavDropdown()" style="display:block; padding:10px 16px; font-size:0.88rem; color:var(--charcoal); transition:background var(--transition); text-decoration:none;">🚀 Workspace</a>
+                        <div style="border-top:1.5px solid var(--border); margin:4px 0;"></div>
+                        <a href="#home" onclick="triggerSignIn(); closeNavDropdown();" class="dropdown-item" id="navAuthLink" style="display:block; padding:10px 16px; font-size:0.88rem; color:var(--accent); font-weight:700; transition:background var(--transition); text-decoration:none;">🚪 Sign In</a>
+                    </div>
+                </div>
             </div>
         </nav>
     </header>
@@ -37,111 +58,118 @@
         <section id="home" class="section hero-section">
             <div class="hero-bg-blob"></div>
 
-            <div class="hero-copy">
-                <div class="hero-badge">
-                    <span class="hero-badge-dot"></span>
-                    AI-Powered · Free Forever · Built for Students
+            <!-- Onboarding Gateway Splash Screen (Only visible when NOT logged in and not guest) -->
+            <div class="hero-split-grid gateway-only-content" style="align-items: center; min-height: 50vh;">
+                <!-- Left: Copy -->
+                <div class="hero-copy" style="max-width:100%; display:flex; flex-direction:column; gap:20px;">
+                    <div class="hero-badge" style="margin-bottom:0;">
+                        <span class="hero-badge-dot"></span>
+                        AI-Powered Study Platform
+                    </div>
+                    <h1 style="font-weight:300; font-size:2.8rem; letter-spacing:-0.02em; line-height:1.2; color:var(--charcoal);">
+                        Turn lecture PDFs into <span style="font-weight:800; border-bottom: 2px solid var(--accent); padding-bottom: 2px;">study tools</span>.
+                    </h1>
+                    <p class="hero-subtitle" style="margin-bottom:0; font-size:1.02rem; max-width:480px; line-height:1.6; color:var(--muted);">
+                        Upload your notes to generate summaries, vocabulary flashcards, conceptual quizzes, and run interactive Q&amp;A sessions.
+                    </p>
                 </div>
-                <h1>Turn lecture PDFs into <span class="gradient-text">study tools</span> and shared knowledge.</h1>
-                <p class="hero-subtitle">
-                    Upload your notes, generate summaries, flashcards, quizzes &amp; Q&amp;A
-                    with Google Gemini AI — then share with your whole class.
-                </p>
-                <div class="hero-actions">
-                    <button class="button primary-button hero-cta" type="button" id="startStudyingBtn" onclick="handleStartStudying()">
-                        Start Studying
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                    </button>
-                    <a class="button secondary-button" href="#feed" id="browseFeedBtn">Browse Community Feed</a>
-                </div>
-                <div class="hero-stats">
-                    <div class="stat-item"><span class="stat-num">5</span><span class="stat-label">AI Study Modes</span></div>
-                    <div class="stat-sep"></div>
-                    <div class="stat-item"><span class="stat-num">∞</span><span class="stat-label">PDFs</span></div>
-                    <div class="stat-sep"></div>
-                    <div class="stat-item"><span class="stat-num">Free</span><span class="stat-label">Forever</span></div>
+                <!-- Right: Form -->
+                <div class="auth-card-container" style="display:flex;">
+                    <div class="auth-card" style="box-shadow:none; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:32px; display:flex; flex-direction:column; width:100%;">
+                        <!-- SIGN IN VIEW -->
+                        <div id="authViewLogin" class="auth-view">
+                            <h2 class="auth-title" style="font-size:1.4rem; font-weight:800; margin-bottom:6px; color:var(--charcoal); letter-spacing:-0.01em;">Sign In</h2>
+                            <p class="auth-subtitle" style="font-size:0.84rem; color:var(--muted); margin-bottom:20px;">Access your student account</p>
+                            
+                            <div class="auth-fields" style="display:flex; flex-direction:column; gap:12px; margin-bottom:16px;">
+                                <input id="loginEmail" type="email" placeholder="Email address" autocomplete="email" style="height:40px; padding:0 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.86rem;">
+                                <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" style="height:40px; padding:0 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.86rem;">
+                            </div>
+                            
+                            <button class="button primary-button full-width" type="button" onclick="login()" id="loginBtn" style="width:100%; min-height:40px; font-weight:800; font-size:0.9rem; border-radius:var(--radius);">Sign In</button>
+                            <div id="authResult" class="result-box" style="display:none; margin-top:12px; padding:8px 12px; border-radius:var(--radius); font-size:0.8rem;"></div>
+                            
+                            <p class="auth-toggle-text" style="font-size:0.82rem; text-align:center; margin-top:16px; color:var(--muted);">
+                                Don't have an account?
+                                <button type="button" class="auth-toggle-link" onclick="switchAuthView('signup')" style="background:none; border:none; color:var(--accent); font-weight:800; cursor:pointer; padding:0;">Create one</button>
+                            </p>
+                            <div class="auth-divider" style="display:flex; align-items:center; text-align:center; margin:12px 0; color:var(--muted); font-size:0.75rem;"><span style="flex:1; height:1px; background:var(--border);"></span><span style="padding:0 8px;">or</span><span style="flex:1; height:1px; background:var(--border);"></span></div>
+                            <button class="button ghost-button full-width" type="button" onclick="continueAsGuest()" style="width:100%; min-height:40px; border-radius:var(--radius); font-weight:800; color:var(--charcoal); border-color:var(--border); font-size:0.86rem; background:transparent;">Continue as Guest →</button>
+                        </div>
+
+                        <!-- SIGN UP VIEW -->
+                        <div id="authViewSignup" class="auth-view" style="display:none;">
+                            <h2 class="auth-title" style="font-size:1.4rem; font-weight:800; margin-bottom:6px; color:var(--charcoal); letter-spacing:-0.01em;">Create Account</h2>
+                            <p class="auth-subtitle" style="font-size:0.84rem; color:var(--muted); margin-bottom:20px;">Join sharing study materials</p>
+                            
+                            <div class="auth-fields" style="display:flex; flex-direction:column; gap:12px; margin-bottom:16px;">
+                                <input id="signupName" type="text" placeholder="Full name" autocomplete="name" style="height:40px; padding:0 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.86rem;">
+                                <input id="signupEmail" type="email" placeholder="Email address" autocomplete="email" style="height:40px; padding:0 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.86rem;">
+                                <input id="signupPassword" type="password" placeholder="Password (min 6 characters)" autocomplete="new-password" style="height:40px; padding:0 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.86rem;">
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                                    <input id="signupUniversity" type="text" placeholder="University" style="height:40px; padding:0 10px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.8rem;">
+                                    <input id="signupMajor" type="text" placeholder="Major" style="height:40px; padding:0 10px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface2); font-size:0.8rem;">
+                                </div>
+                            </div>
+                            
+                            <button class="button primary-button full-width" type="button" onclick="signup()" id="signupBtn" style="width:100%; min-height:40px; font-weight:800; font-size:0.9rem; border-radius:var(--radius);">Create Account</button>
+                            <div id="authResultSignup" class="result-box" style="display:none; margin-top:12px; padding:8px 12px; border-radius:var(--radius); font-size:0.8rem;"></div>
+                            
+                            <p class="auth-toggle-text" style="font-size:0.82rem; text-align:center; margin-top:16px; color:var(--muted);">
+                                Already have an account?
+                                <button type="button" class="auth-toggle-link" onclick="switchAuthView('login')" style="background:none; border:none; color:var(--accent); font-weight:800; cursor:pointer; padding:0;">Sign in</button>
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <aside class="hero-board" aria-label="Feature overview">
-                <div class="feature-card">
-                    <div class="feature-icon-wrap fc-icon-blue">📄</div>
+            <!-- Dashboard Portal screen (Only visible when logged-in or guest mode is active) -->
+            <div class="app-only-content" style="display:none; flex-direction:column; gap:32px; width:100%;">
+                
+                <!-- Welcome Banner -->
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:20px; flex-wrap:wrap; gap:16px;">
                     <div>
-                        <strong>Upload &amp; Extract</strong>
-                        <p>Drag-and-drop lecture PDFs for instant text extraction</p>
+                        <h1 style="font-weight:300; font-size:2.2rem; letter-spacing:-0.02em; color:var(--charcoal); margin:0;">
+                            Welcome back, <span id="dashboardUserName" style="font-weight:800; color:var(--accent);">Student</span>
+                        </h1>
+                        <p style="font-size:0.92rem; color:var(--muted); margin-top:4px;">Ready to study? Choose one of your sets or upload a new lecture note.</p>
+                    </div>
+                    <div style="display:flex; gap:12px;">
+                        <a href="#workspace" class="button primary-button" style="border-radius:24px; min-height:40px; padding:0 18px; font-weight:800; display:inline-flex; align-items:center; gap:8px; text-decoration:none; font-size:0.86rem;">
+                            <span>➕</span> Upload PDF
+                        </a>
+                        <a href="#feed" class="button secondary-button" style="border-radius:24px; min-height:40px; padding:0 18px; font-weight:800; text-decoration:none; font-size:0.86rem;">
+                            Browse Feed
+                        </a>
                     </div>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon-wrap fc-icon-purple">🤖</div>
-                    <div>
-                        <strong>5 AI Study Modes</strong>
-                        <p>Summary, Flashcards, Quiz, Q&amp;A, Assignment Help</p>
-                    </div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon-wrap fc-icon-green">🌐</div>
-                    <div>
-                        <strong>Share &amp; Discover</strong>
-                        <p>Public feed, private links, and star the best notes</p>
-                    </div>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon-wrap fc-icon-gold">⭐</div>
-                    <div>
-                        <strong>Star System</strong>
-                        <p>Earn stars as classmates find your notes useful</p>
-                    </div>
-                </div>
-            </aside>
-        </section>
 
-        <!-- ═══════════════════════════════ AUTH ═══════════════════════════════ -->
-        <section id="auth" class="section auth-section">
-            <div class="auth-wrapper">
-                <div class="auth-brand">
-                    <span class="auth-logo-dot"></span>
-                    <span class="auth-logo-name">Study Center</span>
-                </div>
-                <p class="auth-tagline">AI-powered collaborative learning for students</p>
-
-                <div class="auth-card">
-                    <!-- SIGN IN VIEW -->
-                    <div id="authViewLogin" class="auth-view">
-                        <h2 class="auth-title">Welcome back 👋</h2>
-                        <p class="auth-subtitle">Sign in to your student account</p>
-                        <div class="auth-fields">
-                            <input id="loginEmail" type="email" placeholder="Email address" autocomplete="email">
-                            <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
-                        </div>
-                        <button class="button primary-button full-width" type="button" onclick="login()" id="loginBtn">Sign In</button>
-                        <div id="authResult" class="result-box" style="display:none;"></div>
-                        <p class="auth-toggle-text">
-                            Don't have an account?
-                            <button type="button" class="auth-toggle-link" onclick="switchAuthView('signup')">Create one</button>
-                        </p>
-                        <div class="auth-divider"><span>or</span></div>
-                        <button class="button ghost-button full-width" type="button" onclick="continueAsGuest()">Continue as Guest →</button>
-                    </div>
-
-                    <!-- SIGN UP VIEW -->
-                    <div id="authViewSignup" class="auth-view" style="display:none;">
-                        <h2 class="auth-title">Create your account 🎓</h2>
-                        <p class="auth-subtitle">Join students sharing study materials</p>
-                        <div class="auth-fields">
-                            <input id="signupName" type="text" placeholder="Full name" autocomplete="name">
-                            <input id="signupEmail" type="email" placeholder="Email address" autocomplete="email">
-                            <input id="signupPassword" type="password" placeholder="Password (min 6 characters)" autocomplete="new-password">
-                            <div class="auth-row">
-                                <input id="signupUniversity" type="text" placeholder="University name">
-                                <input id="signupMajor" type="text" placeholder="Major / Field of study">
+                <!-- Dashboard Split Columns -->
+                <div class="dashboard-split-grid" style="display:grid; grid-template-columns:1.2fr 1fr; gap:40px;">
+                    
+                    <!-- Left: Recent Study Sets -->
+                    <div>
+                        <h3 style="font-size:1.15rem; font-weight:800; margin-bottom:16px; color:var(--charcoal); display:flex; align-items:center; gap:8px;">
+                            <span>📚</span> Recent Study Sets
+                        </h3>
+                        <div id="dashboardRecentSets" style="display:flex; flex-direction:column; gap:14px;">
+                            <div class="empty-state" style="padding:40px; border:1px dashed var(--border); border-radius:var(--radius); background:var(--surface);">
+                                No study sets found. Go to <a href="#workspace" style="color:var(--accent); font-weight:800;">Workspace</a> to upload notes.
                             </div>
                         </div>
-                        <button class="button primary-button full-width" type="button" onclick="signup()" id="signupBtn">Create Account</button>
-                        <div id="authResultSignup" class="result-box" style="display:none;"></div>
-                        <p class="auth-toggle-text">
-                            Already have an account?
-                            <button type="button" class="auth-toggle-link" onclick="switchAuthView('login')">Sign in</button>
-                        </p>
+                    </div>
+
+                    <!-- Right: Community Starred / Highlights -->
+                    <div>
+                        <h3 style="font-size:1.15rem; font-weight:800; margin-bottom:16px; color:var(--charcoal); display:flex; align-items:center; gap:8px;">
+                            <span>✨</span> Trending Notes
+                        </h3>
+                        <div id="dashboardTrendingNotes" style="display:flex; flex-direction:column; gap:14px;">
+                            <div class="empty-state" style="padding:40px; border:1px dashed var(--border); border-radius:var(--radius); background:var(--surface);">
+                                Loading trending notes...
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -197,7 +225,7 @@
                         <span class="panel-icon">📤</span>
                         <h3>Upload Lecture PDF</h3>
                     </div>
-                    <p class="panel-desc">Text-based PDFs up to 10 MB. Drag and drop or click to browse.</p>
+                    <p class="panel-desc">Text-based PDFs up to 100 MB. Drag and drop or click to browse.</p>
                     <div class="file-drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload PDF by dropping or clicking">
                         <input id="pdfFile" class="file-input" type="file" accept="application/pdf,.pdf">
                         <span class="drop-icon">📂</span>
@@ -225,27 +253,57 @@
                 </article>
 
                 <article class="panel study-panel">
-                    <div class="panel-header">
-                        <span class="panel-icon">🤖</span>
-                        <h3 id="activeDocumentTitle">Select a Document</h3>
+                    <div class="panel-header" style="justify-content: space-between; align-items: center; width: 100%; border-bottom: 1.5px solid var(--border); padding-bottom: 12px; margin-bottom: 16px;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span class="panel-icon">📚</span>
+                            <h3 id="activeDocumentTitle">Select a Document</h3>
+                        </div>
+                        <span id="activeDocumentMeta" class="tag" style="background:var(--surface2); color:var(--muted); font-size:0.75rem;">No active document</span>
                     </div>
-                    <p id="activeDocumentMeta" class="panel-desc">Choose a PDF from your library below to activate study modes.</p>
-                    <div class="form-row">
-                        <select id="studyLanguage">
-                            <option value="en">🇬🇧 English response</option>
-                            <option value="km">🇰🇭 Khmer response</option>
-                        </select>
-                        <button class="button secondary-button" type="button" onclick="createPrivateLink()" id="privateLinkBtn">🔗 Private Link</button>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:20px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:0.85rem; font-weight:700; color:var(--muted);">Output Language:</span>
+                            <select id="studyLanguage" style="min-height:38px; border-radius:10px; font-weight:600; padding:0 12px;">
+                                <option value="en">English Response</option>
+                                <option value="km">Khmer Response</option>
+                            </select>
+                        </div>
+                        <button class="button secondary-button" type="button" onclick="createPrivateLink()" id="privateLinkBtn" style="min-height:38px; padding:0 16px; border-radius:10px;">🔗 Share Link</button>
                     </div>
-                    <textarea id="studentQuestion" rows="3" placeholder="Optional: Enter your question for Q&amp;A or Assignment Help modes"></textarea>
-                    <div class="mode-grid">
-                        <button class="button mode-button" type="button" onclick="generateAI('summary')" id="modeSum">📋 Summary</button>
-                        <button class="button mode-button" type="button" onclick="generateAI('flashcards')" id="modeFc">🗃 Flashcards</button>
-                        <button class="button mode-button" type="button" onclick="generateAI('quiz')" id="modeQuiz">📝 Quiz</button>
-                        <button class="button mode-button" type="button" onclick="generateAI('qa')" id="modeQa">💬 Q&amp;A</button>
-                        <button class="button mode-button" type="button" onclick="generateAI('assignment')" id="modeAssign">📌 Assignment</button>
+
+                    <div class="study-tools-grid">
+                        <button class="study-tool-card" type="button" onclick="generateAI('summary')" id="modeSum">
+                            <div class="tool-icon-wrap icon-blue">📋</div>
+                            <div class="tool-body">
+                                <strong class="tool-title">Study Summary</strong>
+                                <span class="tool-desc">Review key definitions, terms, and concept outlines.</span>
+                            </div>
+                        </button>
+                        <button class="study-tool-card" type="button" onclick="generateAI('flashcards')" id="modeFc">
+                            <div class="tool-icon-wrap icon-purple">🗃️</div>
+                            <div class="tool-body">
+                                <strong class="tool-title">Flashcards</strong>
+                                <span class="tool-desc">Test your memory using active recall cards.</span>
+                            </div>
+                        </button>
+                        <button class="study-tool-card" type="button" onclick="generateAI('quiz')" id="modeQuiz">
+                            <div class="tool-icon-wrap icon-gold">📝</div>
+                            <div class="tool-body">
+                                <strong class="tool-title">Practice Quiz</strong>
+                                <span class="tool-desc">Test your knowledge with multiple choice.</span>
+                            </div>
+                        </button>
+                        <button class="study-tool-card" type="button" onclick="openQAPageDirect()" id="modeQa">
+                            <div class="tool-icon-wrap icon-green">💬</div>
+                            <div class="tool-body">
+                                <strong class="tool-title">Q&amp;A Sandbox</strong>
+                                <span class="tool-desc">Ask specific questions to extract info.</span>
+                            </div>
+                        </button>
                     </div>
-                    <div id="aiResult" class="output-box">Select a document and choose a study mode above to generate AI content.</div>
+
+                    <div id="aiResult" class="output-box" style="margin-top:16px;">Select a document and choose a study tool above to start.</div>
                 </article>
             </div>
         </section>
@@ -331,14 +389,19 @@
         <!-- ═══════════════════════════════ SUB-PAGE: STUDY SUMMARY ═══════════════════════════════ -->
         <section id="study-summary" class="section">
             <div class="section-heading">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
-                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="copySummaryToClipboard()">📋 Copy to Clipboard</button>
+                <div class="study-controls-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+                    <div class="controls-left" style="display:flex; gap:10px;">
+                        <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px; border-radius:10px;">← Back to Workspace</a>
+                        <button class="button secondary-button zen-toggle-btn" onclick="toggleZenMode()" style="min-height:38px; padding:0 16px; border-radius:10px;">🧘 Zen Mode</button>
+                    </div>
+                    <div class="controls-right" style="display:flex; gap:10px; align-items:center;">
+                        <button class="button secondary-button" onclick="copySummaryToClipboard()" style="min-height:38px; padding:0 16px; border-radius:10px;">📋 Copy Summary</button>
+                    </div>
                 </div>
                 <p class="eyebrow" id="summaryDocMeta">Document Summary</p>
                 <h2 id="summaryDocTitle">Smart Summary Guide</h2>
             </div>
-            <div class="panel">
+            <div class="panel" style="padding: 36px 40px; max-width: 860px; margin: 0 auto; width: 100%;">
                 <div id="summaryContentArea" class="ai-markdown-content">
                     <!-- Dynamic Summary content goes here -->
                 </div>
@@ -348,9 +411,11 @@
         <!-- ═══════════════════════════════ SUB-PAGE: STUDY FLASHCARDS ═══════════════════════════════ -->
         <section id="study-flashcards" class="section">
             <div class="section-heading">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
-                    <div class="session-pill" style="font-size:0.75rem;">Interactive Focus Mode</div>
+                <div class="study-controls-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+                    <div class="controls-left" style="display:flex; gap:10px;">
+                        <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px; border-radius:10px;">← Back to Workspace</a>
+                        <button class="button secondary-button zen-toggle-btn" onclick="toggleZenMode()" style="min-height:38px; padding:0 16px; border-radius:10px;">🧘 Zen Mode</button>
+                    </div>
                 </div>
                 <p class="eyebrow" id="flashcardsDocMeta">Vocabulary &amp; Key Terms</p>
                 <h2 id="flashcardsDocTitle">Flashcard Deck</h2>
@@ -396,9 +461,14 @@
         <!-- ═══════════════════════════════ SUB-PAGE: STUDY QUIZ ═══════════════════════════════ -->
         <section id="study-quiz" class="section">
             <div class="section-heading">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
-                    <span id="quizHeaderScore" class="quiz-score-pill">Score: 0/0</span>
+                <div class="study-controls-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+                    <div class="controls-left" style="display:flex; gap:10px;">
+                        <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px; border-radius:10px;">← Back to Workspace</a>
+                        <button class="button secondary-button zen-toggle-btn" onclick="toggleZenMode()" style="min-height:38px; padding:0 16px; border-radius:10px;">🧘 Zen Mode</button>
+                    </div>
+                    <div class="controls-right" style="display:flex; gap:10px; align-items:center;">
+                        <span id="quizHeaderScore" class="quiz-score-pill">Score: 0/0</span>
+                    </div>
                 </div>
                 <p class="eyebrow" id="quizDocMeta">Practice Assessment</p>
                 <h2 id="quizDocTitle">Knowledge Check</h2>
@@ -413,9 +483,14 @@
         <!-- ═══════════════════════════════ SUB-PAGE: STUDY Q&A ═══════════════════════════════ -->
         <section id="study-qa" class="section">
             <div class="section-heading">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
-                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="clearQAChat()">🧹 Clear Sandbox</button>
+                <div class="study-controls-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+                    <div class="controls-left" style="display:flex; gap:10px;">
+                        <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px; border-radius:10px;">← Back to Workspace</a>
+                        <button class="button secondary-button zen-toggle-btn" onclick="toggleZenMode()" style="min-height:38px; padding:0 16px; border-radius:10px;">🧘 Zen Mode</button>
+                    </div>
+                    <div class="controls-right" style="display:flex; gap:10px; align-items:center;">
+                        <button class="button secondary-button" onclick="clearQAChat()" style="min-height:38px; padding:0 16px; border-radius:10px;">🧹 Clear Sandbox</button>
+                    </div>
                 </div>
                 <p class="eyebrow" id="qaDocMeta">Gemini Q&amp;A Sandbox</p>
                 <h2 id="qaDocTitle">Ask Document Anything</h2>
@@ -433,23 +508,6 @@
                 <div style="display:flex; gap:12px;">
                     <input id="qaInputBox" type="text" placeholder="Type a follow-up question here..." onkeydown="if(event.key === 'Enter') sendFollowUpQA()" style="flex:1;">
                     <button class="button primary-button" style="padding:0 24px;" onclick="sendFollowUpQA()" id="qaSendBtn">Ask Gemini</button>
-                </div>
-            </div>
-        </section>
-
-        <!-- ═══════════════════════════════ SUB-PAGE: STUDY ASSIGNMENT ═══════════════════════════════ -->
-        <section id="study-assignment" class="section">
-            <div class="section-heading">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                    <a href="#workspace" class="button secondary-button" style="min-height:38px; padding:0 16px;">← Back to Workspace</a>
-                    <button class="button secondary-button" style="min-height:38px; padding:0 16px;" onclick="copyAssignmentToClipboard()">📋 Copy Guide</button>
-                </div>
-                <p class="eyebrow" id="assignDocMeta">Assignment Guide</p>
-                <h2 id="assignDocTitle">Homework Planner</h2>
-            </div>
-            <div class="panel">
-                <div id="assignmentContentArea" class="ai-markdown-content">
-                    <!-- Dynamic Assignment helper output -->
                 </div>
             </div>
         </section>

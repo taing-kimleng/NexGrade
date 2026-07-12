@@ -2,10 +2,22 @@ const getBaseUrl = () => {
     const params = new URLSearchParams(window.location.search);
     const queryApi = params.get("api");
     if (queryApi) {
-        localStorage.setItem("study_center_api_url", queryApi);
+        try {
+            const url = new URL(queryApi);
+            const hostname = url.hostname;
+            const isLocal = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "";
+            const isSameOrigin = url.origin === window.location.origin;
+            // Only allow same-origin or localhost origins for safety
+            if (isLocal || isSameOrigin) {
+                localStorage.setItem("study_center_api_url", queryApi);
+            } else {
+                console.warn("Blocked untrusted API URL parameter:", queryApi);
+            }
+        } catch (e) {
+            console.warn("Invalid API URL parameter:", queryApi);
+        }
         const urlWithoutQuery = window.location.protocol + "//" + window.location.host + window.location.pathname + window.location.hash;
         window.history.replaceState({ path: urlWithoutQuery }, "", urlWithoutQuery);
-        return queryApi;
     }
     const savedApi = localStorage.getItem("study_center_api_url");
     if (savedApi) return savedApi;
@@ -20,10 +32,7 @@ const TOKEN_KEY = "study_center_access_token";
 const USER_KEY = "study_center_user";
 const CLIENT_ID_KEY = "study_center_client_id";
 
-// ─── Admin configuration ───────────────────────────────────
-// Only this email can see the Status section
-const ADMIN_EMAIL = "taing-kimleng@gmail.com"; // ← change to your actual admin email
-// ───────────────────────────────────────────────────────────
+
 
 let activeDocumentId = null;
 let activeDocumentText = "";
@@ -59,46 +68,58 @@ function getUser() {
 
 function isAdmin() {
     const user = getUser();
-    return user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    return !!(user && user.is_admin);
 }
 
 function updateSessionUI() {
-    const pill = document.getElementById("sessionPill");
-    const authNavLink = document.getElementById("authNavLink");
+    const user = getUser();
+    const avatarText = document.getElementById("navAvatarText");
+    const avatarStatus = document.getElementById("navAvatarStatus");
+    const dropdownEmail = document.getElementById("navDropdownEmail");
+    const dropdownAuthLink = document.getElementById("navAuthLink");
     const navLinks = document.getElementById("navLinks");
     const statusSection = document.getElementById("status");
-    const user = getUser();
 
-    // Session pill
-    if (pill) {
-        if (user) {
-            pill.textContent = `✓ ${user.email}`;
-            pill.classList.add("signed-in");
-        } else {
-            pill.textContent = "Guest mode";
-            pill.classList.remove("signed-in");
+    if (user) {
+        if (avatarText) {
+            const displayName = user.full_name || user.email;
+            const nameChar = (displayName || "U").substring(0, 1).toUpperCase();
+            avatarText.textContent = nameChar;
+        }
+        if (avatarStatus) {
+            avatarStatus.style.backgroundColor = "#22c55e"; // Active Green
+        }
+        if (dropdownEmail) {
+            dropdownEmail.textContent = user.full_name || user.email;
+        }
+        if (dropdownAuthLink) {
+            dropdownAuthLink.textContent = "🚪 Sign Out";
+            dropdownAuthLink.onclick = (e) => {
+                e.preventDefault();
+                closeNavDropdown();
+                logout();
+            };
+            dropdownAuthLink.href = "#";
+        }
+    } else {
+        if (avatarText) avatarText.textContent = "G";
+        if (avatarStatus) avatarStatus.style.backgroundColor = "#9ca3af"; // Inactive Grey
+        if (dropdownEmail) dropdownEmail.textContent = "Guest mode";
+        if (dropdownAuthLink) {
+            dropdownAuthLink.textContent = "🚪 Sign In";
+            dropdownAuthLink.onclick = (e) => {
+                e.preventDefault();
+                closeNavDropdown();
+                showLoginOverlay();
+            };
+            dropdownAuthLink.href = "#";
         }
     }
 
-    // Auth nav label — clicking "Sign Out" when logged in calls logout()
-    if (authNavLink) {
-        if (user) {
-            authNavLink.textContent = "Sign Out";
-            authNavLink.onclick = (e) => { e.preventDefault(); logout(); };
-            authNavLink.href = "#";
-        } else {
-            authNavLink.textContent = "Sign In";
-            authNavLink.onclick = null;
-            authNavLink.href = "#auth";
-        }
-    }
-
-    // Admin-only: Status section & nav link
+    // Admin status check
     const existingAdminLink = document.getElementById("adminStatusNavLink");
     if (isAdmin()) {
-        // Show status section (override inline style)
         if (statusSection) statusSection.style.removeProperty("display");
-        // Add Status nav link if not already there
         if (!existingAdminLink && navLinks) {
             const link = document.createElement("a");
             link.href = "#status";
@@ -107,15 +128,119 @@ function updateSessionUI() {
             navLinks.appendChild(link);
         }
     } else {
-        // Hide status section
         if (statusSection) statusSection.style.display = "none";
-        // Remove admin nav link if present
         if (existingAdminLink) existingAdminLink.remove();
-        // If currently on status page, redirect to home
         if (window.location.hash === "#status") {
             window.location.hash = "#home";
         }
     }
+}
+
+async function updateDashboardContent() {
+    const user = getUser();
+    const isGuest = localStorage.getItem("study_center_guest") === "true";
+    const nameEl = document.getElementById("dashboardUserName");
+    
+    if (nameEl) {
+        if (user) {
+            nameEl.textContent = user.full_name || user.email.split("@")[0];
+        } else if (isGuest) {
+            nameEl.textContent = "Guest Student";
+        }
+    }
+
+    renderDashboardRecentSets();
+    renderDashboardTrendingNotes();
+}
+
+function renderDashboardRecentSets() {
+    const list = document.getElementById("dashboardRecentSets");
+    if (!list) return;
+    if (!allDocumentsCache.length) {
+        list.innerHTML = `
+            <div class="empty-state" style="padding:32px; border:1px dashed var(--border); border-radius:var(--radius); text-align:center; background:var(--surface);">
+                <p style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">No documents in your library yet.</p>
+                <a href="#workspace" class="button primary-button" style="min-height:32px; padding:0 12px; font-size:0.8rem; font-weight:800; text-decoration:none; display:inline-flex; align-items:center;">Upload First PDF</a>
+            </div>
+        `;
+        return;
+    }
+    
+    const recent = allDocumentsCache.slice(0, 3);
+    list.innerHTML = recent.map(doc => {
+        const safeId = escapeHTML(doc.id);
+        return `
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; display:flex; flex-direction:column; gap:10px; transition:border-color var(--transition);" class="recent-set-card">
+                <div style="display:flex; justify-content:space-between; align-items:start;">
+                    <div>
+                        <h4 style="font-size:0.95rem; font-weight:800; margin:0; color:var(--charcoal); cursor:pointer;" onclick="openDocFromDashboard('${safeId}')">${escapeHTML(doc.title)}</h4>
+                        <span style="font-size:0.75rem; color:var(--muted); font-weight:700;">${escapeHTML(doc.subject_tag || "No subject")} · ${escapeHTML(doc.course_code || "No course")}</span>
+                    </div>
+                    <span style="font-size:0.75rem; font-weight:bold; color:var(--muted);">★ ${doc.star_count || 0}</span>
+                </div>
+                <div style="display:flex; gap:8px; border-top:1px solid var(--border); padding-top:10px; margin-top:4px;">
+                    <button class="button secondary-button" style="min-height:28px; padding:0 10px; font-size:0.78rem; font-weight:800; border-radius:6px;" onclick="viewDocTool('${safeId}', 'summary')">📄 Summary</button>
+                    <button class="button secondary-button" style="min-height:28px; padding:0 10px; font-size:0.78rem; font-weight:800; border-radius:6px;" onclick="viewDocTool('${safeId}', 'flashcards')">🗂️ Flashcards</button>
+                    <button class="button secondary-button" style="min-height:28px; padding:0 10px; font-size:0.78rem; font-weight:800; border-radius:6px;" onclick="viewDocTool('${safeId}', 'quiz')">✏️ Quiz</button>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+async function renderDashboardTrendingNotes() {
+    const list = document.getElementById("dashboardTrendingNotes");
+    if (!list) return;
+    try {
+        const data = await apiFetch("/feed");
+        const items = data.items || data.documents || [];
+        if (!data.success || !items.length) {
+            list.innerHTML = `
+                <div class="empty-state" style="padding:32px; border:1px dashed var(--border); border-radius:var(--radius); text-align:center; background:var(--surface);">
+                    <p style="font-size:0.85rem; color:var(--muted);">No shared notes trending yet.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        const trending = [...items]
+            .sort((a, b) => (b.star_count || 0) - (a.star_count || 0))
+            .slice(0, 3);
+            
+        list.innerHTML = trending.map(doc => {
+            const author = doc.profiles ? (doc.profiles.full_name || "Student") : "Student";
+            const safeId = escapeHTML(doc.id);
+            return `
+                <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; display:flex; flex-direction:column; gap:6px;" class="recent-set-card">
+                    <h4 style="font-size:0.95rem; font-weight:800; margin:0; color:var(--charcoal); cursor:pointer;" onclick="openDocFromDashboard('${safeId}')">${escapeHTML(doc.title)}</h4>
+                    <p style="font-size:0.75rem; color:var(--muted); margin:0;">By: <strong>${escapeHTML(author)}</strong></p>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:0.75rem; color:var(--muted); font-weight:700;">
+                        <span>${escapeHTML(doc.subject_tag || "No subject")}</span>
+                        <span style="color:var(--gold);">★ ${doc.star_count || 0}</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    } catch (error) {
+        list.innerHTML = '<div class="empty-state">Could not load trending notes.</div>';
+    }
+}
+
+async function openDocFromDashboard(docId) {
+    window.location.hash = "#workspace";
+    await viewDocument(docId);
+}
+
+async function viewDocTool(docId, toolMode) {
+    window.location.hash = "#workspace";
+    await viewDocument(docId);
+    
+    setTimeout(() => {
+        const toolBtn = document.querySelector(`.workspace-tool-card[data-tool="${toolMode}"]`);
+        if (toolBtn) {
+            toolBtn.click();
+        }
+    }, 150);
 }
 
 function escapeHTML(value) {
@@ -203,17 +328,71 @@ function showSection(sectionId) {
             link.classList.remove("active-nav-link");
         }
     });
+
+    if (sectionId === "home") {
+        updateDashboardContent();
+    }
 }
 
 function initRouter() {
-    const getHash = () => window.location.hash.replace("#", "") || "home";
+    // Every time the user opens/reloads the app, force the splash login gateway screen
+    localStorage.removeItem("study_center_guest");
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
 
-    // Show initial section
-    showSection(getHash());
+    const getHash = () => {
+        const h = window.location.hash.replace("#", "") || "home";
+        return h === "auth" ? "home" : h;
+    };
 
-    // Listen for hash changes (nav link clicks)
+    // Always reset to gateway active mode on initialization
+    document.body.classList.add("gateway-active");
+    window.location.hash = "#home";
+    showSection("home");
+    switchAuthView("login");
+
     window.addEventListener("hashchange", () => {
-        const hash = getHash();
+        let hash = getHash();
+        
+        // Handle direct links or legacy calls to #auth
+        if (window.location.hash === "#auth" || hash === "auth") {
+            window.location.hash = "#home";
+            showLoginOverlay();
+            return;
+        }
+
+        const loggedIn = getUser();
+        const guestActive = localStorage.getItem("study_center_guest") === "true";
+
+        if (!loggedIn && !guestActive) {
+            document.body.classList.add("gateway-active");
+            window.location.hash = "#home";
+            showSection("home");
+            switchAuthView("login");
+            return;
+        }
+        
+        const protectedRoutes = ["profile"];
+        if (protectedRoutes.includes(hash) && !loggedIn) {
+            localStorage.removeItem("study_center_guest");
+            document.body.classList.add("gateway-active");
+            window.location.hash = "#home";
+            setTimeout(() => {
+                setResult("authResult", "Please sign in or create a student account to customize your profile settings.", "error");
+                const resBox = document.getElementById("authResult");
+                if (resBox) resBox.style.display = "block";
+            }, 100);
+            return;
+        }
+
+        document.body.classList.remove("gateway-active");
+
+        if (["home", "workspace", "library", "feed", "profile", "status"].includes(hash)) {
+            document.body.classList.remove("zen-active");
+            document.querySelectorAll(".zen-toggle-btn").forEach(btn => {
+                btn.textContent = "🧘 Zen Mode";
+            });
+        }
         if (!hash.startsWith("shared=")) {
             showSection(hash);
         }
@@ -320,7 +499,11 @@ function switchAuthView(view) {
 }
 
 function continueAsGuest() {
-    window.location.hash = "#workspace";
+    localStorage.setItem("study_center_guest", "true");
+    document.body.classList.remove("gateway-active");
+    updateSessionUI();
+    window.location.hash = "#home";
+    showSection("home");
 }
 
 async function signup() {
@@ -362,9 +545,14 @@ async function login() {
         if (!data.success) { showAuthResult(data.message, "error"); return; }
         localStorage.setItem(TOKEN_KEY, data.access_token);
         localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+        localStorage.removeItem("study_center_guest");
         updateSessionUI();
-        showAuthResult("Welcome back! Redirecting…", "success");
-        setTimeout(() => { window.location.hash = "#workspace"; }, 900);
+        showAuthResult("Welcome back! Redirecting...", "success");
+        setTimeout(() => {
+            document.body.classList.remove("gateway-active");
+            window.location.hash = "#home";
+            showSection("home");
+        }, 900);
         await Promise.all([loadProfile(), loadDocuments()]);
     } catch (error) {
         showAuthResult(error.message || "Login failed.", "error");
@@ -385,11 +573,32 @@ function showAuthResult(message, type) {
 function logout() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem("study_center_guest");
+    document.body.classList.add("gateway-active");
     updateSessionUI();
-    window.location.hash = "#auth";
+    window.location.hash = "#home";
     switchAuthView("login");
     showAuthResult("You have been signed out.", "success");
     loadDocuments();
+}
+
+function triggerSignIn() {
+    showLoginOverlay();
+}
+
+function showLoginOverlay() {
+    // Clear guest mode so the router guard allows the login overlay to stay visible
+    localStorage.removeItem("study_center_guest");
+    updateSessionUI();
+    document.body.classList.add("gateway-active");
+    window.location.hash = "#home";
+    showSection("home");
+    switchAuthView("login");
+    // Auto-focus email field for convenience
+    setTimeout(() => {
+        const emailField = document.getElementById("loginEmail");
+        if (emailField) emailField.focus();
+    }, 150);
 }
 
 // ─────────────────────────────────────────────
@@ -405,7 +614,7 @@ async function loadProfile() {
                     <span style="font-size:3rem; display:block; margin-bottom:15px;">🔒</span>
                     <h3>Profiles require an account</h3>
                     <p>Sign in or create a student account to customize your profile and track earned stars.</p>
-                    <a href="#auth" class="button primary-button" style="display:inline-flex; margin-top:10px;">Sign In / Sign Up</a>
+                    <a href="#home" onclick="triggerSignIn();" class="button primary-button" style="display:inline-flex; margin-top:10px;">Sign In / Sign Up</a>
                 </div>
             `;
         }
@@ -434,6 +643,14 @@ async function loadProfile() {
         document.getElementById("profileBio").value = data.profile.bio || "";
         const starsPill = document.getElementById("profileStars");
         if (starsPill) starsPill.textContent = `★ Total Stars: ${data.profile.total_stars || 0}`;
+
+        // Cache the full name in local storage user object
+        const user = getUser();
+        if (user && data.profile.full_name) {
+            user.full_name = data.profile.full_name;
+            localStorage.setItem(USER_KEY, JSON.stringify(user));
+            updateSessionUI();
+        }
     } catch (error) {
         console.warn("Profile load error:", error.message);
     }
@@ -449,6 +666,15 @@ async function saveProfile() {
     try {
         const data = await apiJSON("/profile", payload, "PUT");
         setResult("profileResult", data.success ? "Profile saved." : data.message, data.success ? "success" : "error");
+
+        // Cache the updated full name in local storage user object
+        const user = getUser();
+        if (user && payload.full_name) {
+            user.full_name = payload.full_name;
+            localStorage.setItem(USER_KEY, JSON.stringify(user));
+            updateSessionUI();
+        }
+
         await loadProfile();
     } catch (error) {
         setResult("profileResult", error.message || "Please log in first.", "error");
@@ -478,7 +704,11 @@ async function uploadPDF() {
     formData.append("visibility", document.getElementById("uploadVisibility").value);
     formData.append("language", document.getElementById("uploadLanguage").value);
 
-    setResult("uploadResult", "Uploading and extracting text...", "");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const uploadBtnText = document.getElementById("uploadBtnText");
+    if (uploadBtn) uploadBtn.disabled = true;
+    if (uploadBtnText) uploadBtnText.textContent = "Uploading & Extracting Text (Please wait)...";
+    setResult("uploadResult", "Reading file, uploading to database, and parsing pages (large texts can take up to 30-60s)...", "");
 
     try {
         const data = await apiFetch("/upload-pdf", { method: "POST", body: formData });
@@ -494,12 +724,17 @@ async function uploadPDF() {
         if (data.document_id) await viewDocument(data.document_id);
     } catch (error) {
         setResult("uploadResult", error.message || "Upload failed. Is the backend running?", "error");
+    } finally {
+        if (uploadBtn) uploadBtn.disabled = false;
+        if (uploadBtnText) uploadBtnText.textContent = "Upload & Extract Text";
     }
 }
 
 // ─────────────────────────────────────────────
 // DOCUMENT LIBRARY
 // ─────────────────────────────────────────────
+
+let allDocumentsCache = [];
 
 async function loadDocuments() {
     const listElement = document.getElementById("documentsList");
@@ -510,15 +745,58 @@ async function loadDocuments() {
             listElement.innerHTML = `<div class="empty-state">${escapeHTML(data.message)}</div>`;
             return;
         }
-        if (!data.documents.length) {
-            listElement.innerHTML = '<div class="empty-state">No documents yet. Upload your first lecture PDF.</div>';
-            return;
-        }
-        listElement.innerHTML = data.documents.map(renderDocumentCard).join("");
+        allDocumentsCache = data.documents || [];
+        renderDocumentsList(allDocumentsCache);
     } catch (error) {
         listElement.innerHTML = '<div class="empty-state">Could not load documents. Make sure the backend is running.</div>';
     }
 }
+
+function renderDocumentsList(docs) {
+    const listElement = document.getElementById("documentsList");
+    if (!listElement) return;
+    if (!docs.length) {
+        listElement.innerHTML = '<div class="empty-state">No matching documents found.</div>';
+        return;
+    }
+    listElement.innerHTML = docs.map(renderDocumentCard).join("");
+}
+
+function handleNavSearch() {
+    const query = document.getElementById("navSearchInput").value.trim().toLowerCase();
+    
+    // Auto-navigate to library to show search results
+    if (window.location.hash !== "#library") {
+        window.location.hash = "#library";
+    }
+    
+    const filtered = allDocumentsCache.filter(doc => {
+        const title = (doc.title || "").toLowerCase();
+        const tag = (doc.subject_tag || "").toLowerCase();
+        const course = (doc.course_code || "").toLowerCase();
+        return title.includes(query) || tag.includes(query) || course.includes(query);
+    });
+    
+    renderDocumentsList(filtered);
+}
+
+function toggleNavDropdown(event) {
+    event.stopPropagation();
+    const menu = document.getElementById("navDropdownMenu");
+    if (!menu) return;
+    const isShowing = menu.style.display === "block";
+    menu.style.display = isShowing ? "none" : "block";
+}
+
+function closeNavDropdown() {
+    const menu = document.getElementById("navDropdownMenu");
+    if (menu) menu.style.display = "none";
+}
+
+// Auto-close nav dropdown on page clicks
+window.addEventListener("click", () => {
+    closeNavDropdown();
+});
 
 function renderDocumentCard(doc) {
     const visibility = doc.visibility || "private";
@@ -533,6 +811,7 @@ function renderDocumentCard(doc) {
         authorHTML = `<p style="font-size:0.82rem; margin-top:4px; color:var(--muted);">By: <strong>${escapeHTML(doc.profiles.full_name)}</strong>${escapeHTML(univ)}</p>`;
     }
 
+    const safeId = escapeHTML(doc.id);
     return `
         <article class="document-card">
             <div>
@@ -546,14 +825,14 @@ function renderDocumentCard(doc) {
                 <p style="font-size:0.8rem; margin-top:8px;">Uploaded ${formatDate(doc.created_at)}</p>
             </div>
             <div class="card-actions">
-                <button class="button secondary-button" type="button" onclick="viewDocument('${doc.id}')">View</button>
-                <button class="button secondary-button ${starClass}" type="button" onclick="starDocument('${doc.id}')">${starText}</button>
+                <button class="button secondary-button" type="button" onclick="viewDocument('${safeId}')">View</button>
+                <button class="button secondary-button ${starClass}" type="button" onclick="starDocument('${safeId}')">${starText}</button>
             </div>
         </article>
     `;
 }
 
-async function viewDocument(id) {
+async function viewDocument(id, shouldRedirect = true) {
     const previewElement = document.getElementById("documentPreview");
     if (!previewElement) return;
     previewElement.innerHTML = '<div class="result-box">Loading document...</div>';
@@ -570,7 +849,9 @@ async function viewDocument(id) {
         activeDocumentText = doc.extracted_text || "";
         currentDocumentAIOutputs = data.ai_outputs || [];
 
-        window.location.hash = "workspace";
+        if (shouldRedirect) {
+            window.location.hash = "workspace";
+        }
         documentActiveUI(doc);
         renderDocumentPreview(doc, currentDocumentAIOutputs, false);
     } catch (error) {
@@ -651,11 +932,25 @@ async function generateAI(mode) {
         setResult("aiResult", "Select a document from the library first.", "error");
         return;
     }
-    const question = document.getElementById("studentQuestion").value.trim();
+    const questionEl = document.getElementById("studentQuestion");
+    const question = questionEl ? questionEl.value.trim() : "";
     const language = document.getElementById("studyLanguage").value;
-    const body = { language, question, assignment_question: question };
+    const body = { language, question };
 
-    setResult("aiResult", `Generating ${mode}...`, "");
+    const resultBox = document.getElementById("aiResult");
+    if (resultBox) {
+        resultBox.className = "output-box";
+        resultBox.innerHTML = `
+            <div class="shimmer-loader">
+                <div class="shimmer-line title"></div>
+                <div class="shimmer-line desc-1"></div>
+                <div class="shimmer-line desc-2"></div>
+                <div style="font-size:0.85rem; font-weight:700; color:var(--accent); margin-top:8px; animation:timerPulse 1.5s infinite ease-in-out;">
+                    Analyzing document and generating ${mode}...
+                </div>
+            </div>
+        `;
+    }
 
     try {
         const data = await apiJSON(`/documents/${activeDocumentId}/ai/${mode}`, body);
@@ -664,7 +959,7 @@ async function generateAI(mode) {
             return;
         }
         displayAIOutput(mode, data.output, data.provider, data.model);
-        await viewDocument(activeDocumentId);
+        await viewDocument(activeDocumentId, false);
     } catch (error) {
         setResult("aiResult", error.message || "AI generation failed.", "error");
     }
@@ -702,8 +997,6 @@ function displayAIOutput(mode, text, provider, model) {
         openQuizPage(questions, providerLabel, model);
     } else if (mode === "qa") {
         openQAPage(text, providerLabel, model);
-    } else if (mode === "assignment") {
-        openAssignmentPage(text, providerLabel, model);
     }
 }
 
@@ -716,7 +1009,7 @@ function openSummaryPage(text, provider, model) {
     const metaEl = document.getElementById("summaryDocMeta");
     const contentEl = document.getElementById("summaryContentArea");
     if (titleEl) titleEl.textContent = activeDocumentTitle;
-    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (metaEl) metaEl.style.display = "none";
     if (contentEl) contentEl.innerHTML = renderMarkdown(text);
     window.location.hash = "#study-summary";
 }
@@ -741,7 +1034,7 @@ function openFlashcardsPage(cards, provider, model) {
     const titleEl = document.getElementById("flashcardsDocTitle");
     const metaEl = document.getElementById("flashcardsDocMeta");
     if (titleEl) titleEl.textContent = activeDocumentTitle;
-    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (metaEl) metaEl.style.display = "none";
 
     renderFlashcardDeck();
     updateFlashcardStats();
@@ -761,17 +1054,15 @@ function renderFlashcardDeck() {
         <div class="flashcard-slide ${i === 0 ? "active" : ""}" id="fc-slide-${i}">
             <div class="flashcard" id="fc-${i}" onclick="flipCard(${i})">
                 <div class="flashcard-front">
+                    <span style="position:absolute; top:12px; right:16px; font-size:0.78rem; color:var(--muted); font-weight:800; background:var(--surface2); padding:2px 8px; border-radius:10px; border:1px solid var(--border);">${i + 1} / ${flashcardData.length}</span>
                     <span class="card-label">Term / Concept</span>
-                    <p class="card-text">${escapeHTML(card.question || "")}</p>
-                    <div style="display:flex; gap:12px; margin-top:20px; z-index:100;">
-                        <button class="button secondary-button" style="min-height:36px; padding:0 12px; font-size:0.8rem; font-weight:800;" onclick="event.stopPropagation(); markCard(${i}, 'review')">★ Review Later</button>
-                        <button class="button primary-button" style="min-height:36px; padding:0 12px; font-size:0.8rem; font-weight:800;" onclick="event.stopPropagation(); markCard(${i}, 'master')">✓ Got It</button>
-                    </div>
+                    <p class="card-text" style="font-size:1.4rem; font-weight:800; margin:10px 0;">${escapeHTML(card.question || "")}</p>
                     <span class="card-hint">Click card to reveal definition</span>
                 </div>
                 <div class="flashcard-back">
+                    <span style="position:absolute; top:12px; right:16px; font-size:0.78rem; color:var(--muted); font-weight:800; background:var(--surface2); padding:2px 8px; border-radius:10px; border:1px solid var(--border);">${i + 1} / ${flashcardData.length}</span>
                     <span class="card-label" style="background:var(--green-soft); color:var(--green); border-color:var(--green);">Definition</span>
-                    <p class="card-text">${escapeHTML(card.answer || "")}</p>
+                    <p class="card-text" style="font-size:1.05rem; font-weight:500; line-height:1.6; max-height:150px; overflow-y:auto; padding:0 10px;">${escapeHTML(card.answer || "")}</p>
                     <span class="card-hint">Click card to flip back</span>
                 </div>
             </div>
@@ -781,7 +1072,18 @@ function renderFlashcardDeck() {
     area.innerHTML = `
         <div class="flashcard-container" style="margin-top:0;">
             <div class="flashcards-wrapper">${slideHTML}</div>
-            <div class="carousel-controls" style="margin-top:20px;">
+            
+            <!-- Quizlet Sorting Controls -->
+            <div style="display:flex; justify-content:center; gap:16px; margin:24px 0; align-items:center; flex-wrap:wrap;">
+                <button class="button secondary-button" style="border-radius:24px; border-color:var(--accent); color:var(--accent); min-height:42px; padding:0 20px; font-weight:800; font-size:0.88rem; display:flex; align-items:center; gap:6px;" onclick="markCard(currentFlashcardIndex, 'review')">
+                    <span>🔴</span> Still Learning
+                </button>
+                <button class="button primary-button" style="border-radius:24px; background:var(--green); border-color:var(--green); color:white; min-height:42px; padding:0 20px; font-weight:800; font-size:0.88rem; display:flex; align-items:center; gap:6px;" onclick="markCard(currentFlashcardIndex, 'master')">
+                    <span>🟢</span> Mastered
+                </button>
+            </div>
+
+            <div class="carousel-controls" style="margin-top:10px; border-top:1.5px solid var(--border); padding-top:16px;">
                 <button class="button secondary-button nav-btn" onclick="moveFlashcard(-1)">← Prev</button>
                 <span class="carousel-indicator" id="fcIndicator">Card 1 of ${flashcardData.length}</span>
                 <button class="button secondary-button nav-btn" onclick="moveFlashcard(1)">Next →</button>
@@ -856,17 +1158,20 @@ window.addEventListener("keydown", (e) => {
 // SUB-PAGE 3: INTERACTIVE QUIZ
 // ─────────────────────────────────────────────
 
+let userQuizAnswers = [];
+
 function openQuizPage(questions, provider, model) {
     quizQuestions = questions;
     currentQuizIndex = 0;
     quizScore = 0;
+    userQuizAnswers = [];
 
     const titleEl = document.getElementById("quizDocTitle");
     const metaEl = document.getElementById("quizDocMeta");
     const scoreEl = document.getElementById("quizHeaderScore");
 
     if (titleEl) titleEl.textContent = activeDocumentTitle;
-    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (metaEl) metaEl.style.display = "none";
     if (scoreEl) scoreEl.textContent = `Score: 0/${quizQuestions.length}`;
 
     renderQuizQuestionOnPage();
@@ -889,14 +1194,45 @@ function renderQuizQuestionOnPage() {
         if (pct >= 85) { emoji = "🏆"; title = "Outstanding Performance!"; }
         else if (pct >= 50) { emoji = "👏"; title = "Great Attempt!"; }
 
+        const reviewHTML = quizQuestions.map((q, idx) => {
+            const ua = userQuizAnswers[idx];
+            const isCorrect = ua ? ua.isCorrect : false;
+            const chosenText = ua ? ua.selected : "No answer";
+            
+            return `
+                <div style="padding:16px; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--surface2); text-align:left; display:flex; flex-direction:column; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:0.78rem; font-weight:800; color:var(--muted);">QUESTION ${idx + 1} OF ${quizQuestions.length}</span>
+                        <span class="tag" style="background:${isCorrect ? "var(--green-soft)" : "var(--accent-soft)"}; color:${isCorrect ? "var(--green)" : "var(--accent)"}; font-weight:800; font-size:0.75rem; border-color:${isCorrect ? "var(--green)" : "var(--accent)"}; margin:0;">
+                            ${isCorrect ? "✓ CORRECT" : "✗ INCORRECT"}
+                        </span>
+                    </div>
+                    <strong style="font-size:0.95rem; color:var(--charcoal); font-weight:700; display:block;">${escapeHTML(q.question)}</strong>
+                    <div style="font-size:0.85rem; line-height:1.5; margin-top:4px;">
+                        <div style="color:${isCorrect ? "var(--green)" : "var(--accent)"}; font-weight:700;">• Your Answer: ${escapeHTML(chosenText)}</div>
+                        ${!isCorrect ? `<div style="color:var(--green); font-weight:700; margin-top:2px;">• Correct Answer: ${escapeHTML(q.answer)}</div>` : ""}
+                    </div>
+                </div>
+            `;
+        }).join("");
+
         container.innerHTML = `
-            <div class="quiz-results">
-                <span class="results-emoji">${emoji}</span>
-                <h2>${title}</h2>
-                <p class="results-score">You scored <strong>${quizScore}</strong> out of <strong>${quizQuestions.length}</strong> (${pct}%)</p>
-                <div class="results-actions">
-                    <button class="button primary-button" onclick="retakeQuiz()">Retake Quiz</button>
-                    <a href="#workspace" class="button secondary-button">Return to Workspace</a>
+            <div class="quiz-results" style="max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:20px;">
+                <div style="text-align:center;">
+                    <span class="results-emoji" style="font-size:3.5rem; display:block; margin-bottom:10px;">${emoji}</span>
+                    <h2 style="margin-bottom:8px;">${title}</h2>
+                    <p class="results-score" style="font-size:1.1rem; margin-bottom:16px;">You scored <strong>${quizScore}</strong> out of <strong>${quizQuestions.length}</strong> (${pct}%)</p>
+                    <div class="results-actions" style="display:flex; gap:12px; justify-content:center; margin-bottom:24px;">
+                        <button class="button primary-button" onclick="retakeQuiz()">Retake Quiz</button>
+                        <a href="#workspace" class="button secondary-button">Return to Workspace</a>
+                    </div>
+                </div>
+                
+                <div style="border-top:1.5px solid var(--border); padding-top:24px;">
+                    <h3 style="margin-bottom:16px; font-weight:800; text-align:left;">📝 Question Review</h3>
+                    <div style="display:flex; flex-direction:column; gap:12px;">
+                        ${reviewHTML}
+                    </div>
                 </div>
             </div>
         `;
@@ -939,18 +1275,25 @@ function submitQuizAnswer(selectedIdx, btn) {
     const selectedText = q.options[selectedIdx];
     const isCorrect = selectedText === q.answer;
 
+    userQuizAnswers.push({
+        selected: selectedText,
+        isCorrect: isCorrect
+    });
+
     const feedback = document.getElementById("quizFeedbackArea");
     const nextBtn = document.getElementById("quizNextBtn");
 
     if (isCorrect) {
         quizScore++;
         btn.classList.add("correct");
+        playCorrectSound();
         if (feedback) {
             feedback.className = "quiz-feedback success";
             feedback.textContent = "✓ Correct! Great job.";
         }
     } else {
         btn.classList.add("incorrect");
+        playIncorrectSound();
         if (feedback) {
             feedback.className = "quiz-feedback error";
             feedback.textContent = `✗ Incorrect. The correct answer is: ${q.answer}`;
@@ -976,6 +1319,7 @@ function advanceQuiz() {
 function retakeQuiz() {
     currentQuizIndex = 0;
     quizScore = 0;
+    userQuizAnswers = [];
     const scoreEl = document.getElementById("quizHeaderScore");
     if (scoreEl) scoreEl.textContent = `Score: 0/${quizQuestions.length}`;
     renderQuizQuestionOnPage();
@@ -989,7 +1333,7 @@ function openQAPage(initialAnswer, provider, model) {
     const titleEl = document.getElementById("qaDocTitle");
     const metaEl = document.getElementById("qaDocMeta");
     if (titleEl) titleEl.textContent = activeDocumentTitle;
-    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
+    if (metaEl) metaEl.style.display = "none";
 
     const history = document.getElementById("qaChatHistory");
     if (history) {
@@ -1005,7 +1349,8 @@ function openQAPage(initialAnswer, provider, model) {
     }
 
     if (initialAnswer) {
-        const studentQ = document.getElementById("studentQuestion").value.trim() || "What are the main concepts?";
+        const questionEl = document.getElementById("studentQuestion");
+        const studentQ = (questionEl ? questionEl.value.trim() : "") || "What are the main concepts?";
         appendQAMessage("student", studentQ);
         appendQAMessage("gemini", initialAnswer);
     }
@@ -1022,12 +1367,16 @@ function appendQAMessage(sender, text) {
     const name = isStudent ? "You" : "Gemini Study Helper";
     const bg = isStudent ? "rgba(40,35,30,0.05)" : "transparent";
 
+    const contentHTML = isStudent
+        ? `<p style="margin:0; font-size:0.95rem; white-space:pre-wrap;">${escapeHTML(text)}</p>`
+        : `<div class="ai-markdown-content">${renderMarkdown(text)}</div>`;
+
     const msgHTML = `
         <div style="display:flex; gap:12px; align-items:flex-start; background:${bg}; padding:10px; border-radius:var(--radius);">
             <span style="font-size:1.5rem; background:var(--accent-soft); border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center;">${avatar}</span>
             <div style="flex:1;">
                 <strong style="display:block; margin-bottom:4px; font-size:0.85rem; color:var(--muted);">${name}</strong>
-                <p style="margin:0; font-size:0.95rem; white-space:pre-wrap;">${escapeHTML(text)}</p>
+                ${contentHTML}
             </div>
         </div>
     `;
@@ -1072,7 +1421,7 @@ async function sendFollowUpQA() {
 
         if (data.success) {
             appendQAMessage("gemini", data.output);
-            await viewDocument(activeDocumentId);
+            await viewDocument(activeDocumentId, false);
         } else {
             appendQAMessage("gemini", `Error: ${data.message}`);
         }
@@ -1099,42 +1448,140 @@ function clearQAChat() {
 }
 
 // ─────────────────────────────────────────────
-// SUB-PAGE 5: ASSIGNMENT
-// ─────────────────────────────────────────────
-
-function openAssignmentPage(text, provider, model) {
-    const titleEl = document.getElementById("assignDocTitle");
-    const metaEl = document.getElementById("assignDocMeta");
-    const contentEl = document.getElementById("assignmentContentArea");
-    if (titleEl) titleEl.textContent = activeDocumentTitle;
-    if (metaEl) metaEl.textContent = `via ${provider} · ${model}`;
-    if (contentEl) contentEl.innerHTML = renderMarkdown(text);
-    window.location.hash = "#study-assignment";
-}
-
-function copyAssignmentToClipboard() {
-    const area = document.getElementById("assignmentContentArea");
-    if (!area) return;
-    navigator.clipboard.writeText(area.innerText);
-    alert("Assignment guide copied to clipboard! 📋");
-}
-
-// ─────────────────────────────────────────────
 // MARKDOWN RENDERER (Simple)
 // ─────────────────────────────────────────────
 
 function renderMarkdown(text) {
     if (!text) return "";
-    let html = escapeHTML(text);
-    html = html.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-    html = html.replace(/^### (.*?)$/gm, "<h3>$1</h3>");
-    html = html.replace(/^## (.*?)$/gm, "<h2>$1</h2>");
-    html = html.replace(/^# (.*?)$/gm, "<h1>$1</h1>");
-    html = html.replace(/^[-*]\s+(.*?)$/gm, "<li>$1</li>");
-    html = html.replace(/^\d+\.\s+(.*?)$/gm, "<li>$1</li>");
-    html = html.replace(/(<li>.*?<\/li>(\n|$))+/g, m => `<ul>${m}</ul>`);
-    html = html.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>");
-    return `<p>${html}</p>`;
+
+    // Escape HTML but preserve structure
+    const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+    const lines = text.split("\n");
+    let html = "";
+    let inList = false;
+    let inOrderedList = false;
+    let inTable = false;
+    let tableRows = [];
+    let inBlockquote = false;
+
+    const flushList = () => {
+        if (inList) { html += "</ul>"; inList = false; }
+        if (inOrderedList) { html += "</ol>"; inOrderedList = false; }
+    };
+    const flushTable = () => {
+        if (!inTable || tableRows.length === 0) return;
+        let thead = "";
+        let tbody = "";
+        tableRows.forEach((row, i) => {
+            const cells = row.split("|").map(c => c.trim()).filter(c => c !== "");
+            if (i === 0) {
+                thead = "<thead><tr>" + cells.map(c => `<th>${renderInline(c)}</th>`).join("") + "</tr></thead>";
+            } else if (i === 1 && /^[-:\s|]+$/.test(row)) {
+                // Separator row – skip
+            } else {
+                tbody += "<tr>" + cells.map(c => `<td>${renderInline(c)}</td>`).join("") + "</tr>";
+            }
+        });
+        html += `<table class="md-table">${thead}<tbody>${tbody}</tbody></table>`;
+        tableRows = [];
+        inTable = false;
+    };
+    const flushBlockquote = () => {
+        if (inBlockquote) { html += "</blockquote>"; inBlockquote = false; }
+    };
+
+    const renderInline = (s) => {
+        s = escape(s);
+        s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+        s = s.replace(/\*(.+?)\*/g, "<em>$1</em>");
+        s = s.replace(/`(.+?)`/g, "<code>$1</code>");
+        // **Term** — definition (definition term style)
+        s = s.replace(/^<strong>([^<]+)<\/strong>\s*[—–-]+\s*/,
+            "<strong class=\"md-term\">$1</strong><span class=\"md-dash\"> — </span>");
+        return s;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const line = raw.trim();
+
+        // Horizontal rule
+        if (/^---+$/.test(line)) {
+            flushList(); flushTable(); flushBlockquote();
+            html += "<hr class=\"md-hr\">";
+            continue;
+        }
+
+        // Table row
+        if (line.startsWith("|")) {
+            flushList(); flushBlockquote();
+            inTable = true;
+            tableRows.push(line);
+            continue;
+        } else if (inTable) {
+            flushTable();
+        }
+
+        // Blockquote
+        if (line.startsWith("> ")) {
+            flushList();
+            if (!inBlockquote) { html += "<blockquote class=\"md-callout\">"; inBlockquote = true; }
+            html += `<p>${renderInline(line.slice(2))}</p>`;
+            continue;
+        } else if (inBlockquote) {
+            flushBlockquote();
+        }
+
+        // Headings
+        if (/^### /.test(line)) {
+            flushList();
+            html += `<h3 class="md-h3">${renderInline(line.slice(4))}</h3>`;
+            continue;
+        }
+        if (/^## /.test(line)) {
+            flushList();
+            html += `<h2 class="md-h2">${renderInline(line.slice(3))}</h2>`;
+            continue;
+        }
+        if (/^# /.test(line)) {
+            flushList();
+            html += `<h1 class="md-h1">${renderInline(line.slice(2))}</h1>`;
+            continue;
+        }
+
+        // Unordered list
+        if (/^[-*]\s/.test(line)) {
+            if (!inList) { html += "<ul class=\"md-ul\">"; inList = true; }
+            html += `<li>${renderInline(line.replace(/^[-*]\s/, ""))}</li>`;
+            continue;
+        }
+
+        // Ordered list
+        if (/^\d+\.\s/.test(line)) {
+            if (!inOrderedList) { html += "<ol class=\"md-ol\">"; inOrderedList = true; }
+            html += `<li>${renderInline(line.replace(/^\d+\.\s/, ""))}</li>`;
+            continue;
+        }
+
+        // Flush lists when we leave them
+        flushList();
+
+        // Empty line = paragraph break
+        if (line === "") {
+            html += "<div class=\"md-spacer\"></div>";
+            continue;
+        }
+
+        // Regular paragraph
+        html += `<p class="md-p">${renderInline(line)}</p>`;
+    }
+
+    flushList();
+    flushTable();
+    flushBlockquote();
+
+    return html;
 }
 
 // ─────────────────────────────────────────────
@@ -1152,7 +1599,7 @@ async function updateSharing() {
         const data = await apiJSON(`/documents/${activeDocumentId}/sharing`, payload, "PUT");
         setResult("uploadResult", data.success ? "Sharing settings updated." : data.message, data.success ? "success" : "error");
         await Promise.all([loadDocuments(), loadFeed()]);
-        await viewDocument(activeDocumentId);
+        await viewDocument(activeDocumentId, false);
     } catch (error) {
         setResult("uploadResult", error.message || "Could not update sharing settings.", "error");
     }
@@ -1286,8 +1733,89 @@ async function checkSupabaseStatus() {
 }
 
 // ─────────────────────────────────────────────
+// ZEN MODE AND SYNTHESIZED SOUNDS
+// ─────────────────────────────────────────────
+
+let audioCtx = null;
+
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+    }
+}
+
+function playTone(freq, type, duration) {
+    initAudio();
+    if (!audioCtx) return;
+    
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+function playCorrectSound() {
+    playTone(523.25, "sine", 0.15); // C5
+    setTimeout(() => playTone(659.25, "sine", 0.15), 80); // E5
+    setTimeout(() => playTone(783.99, "sine", 0.35), 160); // G5
+}
+
+function playIncorrectSound() {
+    playTone(220.00, "sine", 0.22); // A3
+    setTimeout(() => playTone(207.65, "sine", 0.35), 180); // G#3
+}
+
+function toggleZenMode() {
+    document.body.classList.toggle("zen-active");
+    const isZen = document.body.classList.contains("zen-active");
+    document.querySelectorAll(".zen-toggle-btn").forEach(btn => {
+        btn.textContent = isZen ? "🧘 Leave Zen" : "🧘 Zen Mode";
+    });
+}
+
+function openQAPageDirect() {
+    if (!activeDocumentId) {
+        setResult("aiResult", "Select a document from the library first.", "error");
+        return;
+    }
+    openQAPage(null, null, null);
+}
+
+
+// ─────────────────────────────────────────────
 // INIT
 // ─────────────────────────────────────────────
+
+function dismissOnboarding() {
+    const guide = document.getElementById("onboardingGuide");
+    if (guide) {
+        guide.style.display = "none";
+        localStorage.setItem("study_center_onboarding_dismissed", "true");
+    }
+}
+
+function checkOnboardingState() {
+    const guide = document.getElementById("onboardingGuide");
+    if (guide) {
+        const dismissed = localStorage.getItem("study_center_onboarding_dismissed");
+        if (dismissed === "true") {
+            guide.style.display = "none";
+        }
+    }
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
     getClientId();
@@ -1295,5 +1823,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     initRouter();
     initDropZone();
     updateSessionUI();
+    checkOnboardingState();
     await Promise.all([loadProfile(), loadDocuments(), loadFeed(), loadSharedFromHash()]);
 });

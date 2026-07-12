@@ -1,8 +1,7 @@
-fastapi
-uvicorn
-python-multipart
-python-dotenv
-google-genai
-supabase
-pypdf
-PyJWT
+fastapi==0.139.0
+uvicorn==0.51.0
+python-multipart==0.0.32
+python-dotenv==1.2.2
+google-genai==2.11.0
+supabase==2.31.0
+pypdf==6.14.2

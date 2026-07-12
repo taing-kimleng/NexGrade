@@ -22,3 +22,8 @@ Desktop.ini
 *.ntvs*
 *.njsproj
 *.sln
+
+# Pytest cache
+.pytest_cache/
+backend/.pytest_cache/
+

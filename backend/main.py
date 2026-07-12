@@ -7,21 +7,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from config import ALLOWED_ORIGINS
+from config import ALLOWED_ORIGINS, ADMIN_EMAIL
 from services.ai_service import MODEL_NAME, generate_study_output, is_gemini_ready
 from services.pdf_service import extract_pdf_text
 from supabase_client import get_supabase
 
 
 app = FastAPI(title="Study Center API")
-MAX_PDF_SIZE = 10 * 1024 * 1024
-VALID_AI_MODES = {"summary", "flashcards", "quiz", "qa", "assignment"}
+MAX_PDF_SIZE = 100 * 1024 * 1024
+VALID_AI_MODES = {"summary", "flashcards", "quiz", "qa"}
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -49,7 +49,6 @@ class ProfileRequest(BaseModel):
 class AIRequest(BaseModel):
     language: str = "en"
     question: str | None = None
-    assignment_question: str | None = None
 
 
 class ShareRequest(BaseModel):
@@ -131,8 +130,7 @@ def get_supabase_or_error():
     return supabase, None
 
 
-def safe_document_select():
-    return "*"
+
 
 
 @app.get("/")
@@ -158,7 +156,6 @@ def get_features():
         "Flashcard Generator",
         "Quiz Generator",
         "Ask Anything Q&A",
-        "Assignment Helper",
         "Public Feed",
         "Private Link Sharing",
         "Star System",
@@ -194,11 +191,10 @@ def get_supabase_status():
             "auth": "Supabase Auth",
             "storage": "Supabase Storage",
         }
-    except Exception as error:
+    except Exception:
         return {
             "connected": False,
             "message": "Supabase connection failed",
-            "error": str(error),
         }
 
 
@@ -265,6 +261,23 @@ def login(payload: LoginRequest):
             }
         )
 
+        full_name = ""
+        try:
+            profile_res = supabase.table("profiles").select("full_name").eq("id", response.user.id).limit(1).execute()
+            if profile_res.data:
+                full_name = profile_res.data[0].get("full_name") or ""
+        except Exception:
+            pass
+
+        if not full_name:
+            try:
+                full_name = (response.user.user_metadata or {}).get("full_name") or ""
+            except Exception:
+                pass
+
+        user_email = response.user.email or ""
+        is_admin = user_email.lower() == ADMIN_EMAIL.lower()
+
         return {
             "success": True,
             "message": "Login successful",
@@ -272,6 +285,8 @@ def login(payload: LoginRequest):
             "user": {
                 "id": response.user.id,
                 "email": response.user.email,
+                "full_name": full_name,
+                "is_admin": is_admin,
             },
         }
     except Exception as error:
@@ -349,7 +364,7 @@ async def upload_pdf(
         file_bytes = await file.read()
 
         if len(file_bytes) > MAX_PDF_SIZE:
-            return error_response("PDF file is too large. Please upload a file smaller than 10MB.")
+            return error_response("PDF file is too large. Please upload a file smaller than 100MB.")
 
         if not file_bytes:
             return error_response("The uploaded PDF is empty.")
@@ -469,7 +484,7 @@ def get_document(document_id: str, authorization: str | None = Header(default=No
 
         response = (
             supabase.table("documents")
-            .select(safe_document_select())
+            .select("*")
             .eq("id", document_id)
             .limit(1)
             .execute()
@@ -544,7 +559,6 @@ def generate_ai_output(document_id: str, mode: str, payload: AIRequest, authoriz
             text=text,
             language=payload.language,
             question=payload.question,
-            assignment_question=payload.assignment_question,
         )
 
         save_response = (
@@ -553,7 +567,7 @@ def generate_ai_output(document_id: str, mode: str, payload: AIRequest, authoriz
                 {
                     "document_id": document_id,
                     "mode": mode,
-                    "prompt": payload.question or payload.assignment_question,
+                    "prompt": payload.question,
                     "output_text": ai_result["content"],
                     "provider": ai_result["provider"],
                     "model": ai_result["model"],
@@ -663,7 +677,7 @@ def get_shared_document(share_token: str):
 
         response = (
             supabase.table("documents")
-            .select(safe_document_select())
+            .select("*")
             .eq("share_token", share_token)
             .limit(1)
             .execute()

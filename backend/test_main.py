@@ -34,6 +34,8 @@ def test_get_features():
     assert "Khmer and English AI Responses" in features
 
 
+
+
 def test_get_ai_status():
     response = client.get("/ai/status")
     assert response.status_code == 200
