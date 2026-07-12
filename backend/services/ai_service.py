@@ -45,322 +45,157 @@ def _is_valid_term(term):
 def _extract_definitions(text):
     if not text:
         return []
-    sentences = _split_into_sentences(text)
-    return _extract_colon_definitions(sentences)
-
-
-def _extract_colon_definitions(sentences):
-    """Extract term-definition pairs supporting colons, space-separated hyphens, and em-dashes as separators."""
-    definitions = []
+    lines = text.split("\n")
+    defs = []
     seen_terms = set()
-    for s in sentences:
-        s = s.strip()
-        # Match term: definition, term - definition, or term — definition (preventing compound word splits)
-        match = re.match(r"^([A-Z][^:\-—]{2,40})(?:\s*:\s*|\s+[-—]\s+)(.{15,})$", s)
-        if match:
-            term = match.group(1).strip()
-            # Strip bullets/noise
-            term = re.sub(r"^[-*•\s●]+", "", term).strip()
-            desc = match.group(2).strip()
-            term_lower = term.lower()
-            if (1 <= len(term.split()) <= 6
-                    and _is_valid_term(term)
-                    and term_lower not in seen_terms
-                    and not any(w in term_lower.split() for w in ["is", "are", "the", "were", "was", "this", "that"])):
-                seen_terms.add(term_lower)
-                definitions.append((term, desc))
-    return definitions
-
-
-def _clean_pdf_text(text):
-    """Normalize whitespace without stripping newlines, keeping structural document boundaries."""
-    if not text:
-        return ""
-    # Normalize tabs and spaces
-    text = re.sub(r'[ \t]+', ' ', text)
-    # Normalize repeated newlines
-    text = re.sub(r'\n{2,}', '\n', text)
-    return text.strip()
-
-
-def _split_into_sentences(text):
-    cleaned = _clean_pdf_text(text)
-    if not cleaned:
-        return []
-    
-    # Split raw text by line breaks to preserve document boundaries, list items, and headings
-    lines = cleaned.split('\n')
-    sentences = []
-    
     for line in lines:
         line = line.strip()
-        if not line:
+        if len(line) < 15:
             continue
-            
-        # Strip leading list indicators and bullet symbols (e.g. ●, •, *, -, etc.)
-        line = re.sub(r'^[-*•◦▪▫▸▹►◄→●\s]+', '', line).strip()
-        
-        # Strip leading numbers (e.g. "1.", "1)")
-        line = re.sub(r'^\d{1,2}[.):]\s*', '', line).strip()
-        
-        if not line:
-            continue
-            
-        # Split on sentence ending punctuation inside the line itself
-        raw_sents = re.split(r'(?<=[.!?])\s+(?=[A-Z])', line)
-        for s in raw_sents:
-            s = s.strip()
-            # Allow shorter fragments to capture bulleted list definitions and headers
-            if len(s) >= 15:
-                sentences.append(s)
-                
-    return sentences
+        # Match term: description or term - description
+        match = re.match(r"^([^:\-\n\t]{3,40})\s*[:\-]\s*(.+)$", line)
+        if match:
+            term = match.group(1).strip()
+            desc = match.group(2).strip()
+            # Exclude full sentences starting with common verbs/articles to focus on noun terms
+            words = term.split()
+            term_lower = term.lower()
+            if (len(words) <= 6 
+                    and _is_valid_term(term)
+                    and term_lower not in seen_terms
+                    and not any(w in term_lower.split() for w in ["is", "are", "the", "were", "was", "how", "what"])):
+                seen_terms.add(term_lower)
+                defs.append((term, desc))
+    return defs
 
 
-def _chunk_into_topics(sentences):
-    """Return each sentence as its own bullet — one idea per line."""
-    return [s for s in sentences]
-
-
-def _extract_example_for_term(term, sentences):
-    """Find an example sentence for a given term from the document."""
-    term_lower = term.lower()
-    for s in sentences:
-        s_lower = s.lower()
-        if term_lower in s_lower and ("example" in s_lower or "e.g" in s_lower or "such as" in s_lower or "for instance" in s_lower):
-            return s.strip()
-    return None
+def _sentences(text, limit=12):
+    # Normalise whitespace but keep paragraphs together
+    cleaned = re.sub(r'[ \t]+', ' ', text)
+    cleaned = re.sub(r'\n+', ' ', cleaned).strip()
+    parts = re.split(r"(?<=[.!?])\s+", cleaned)
+    return [part.strip() for part in parts if len(part.strip()) > 15][:limit]
 
 
 def _fallback_summary(text, language):
-    sentences = _split_into_sentences(text)
+    defs = _extract_definitions(text)
     heading = "Smart Summary" if language == "en" else "សេចក្តីសង្ខេប"
-
-    # 1. Extract ALL colon-based definitions (no cap)
-    definitions = _extract_colon_definitions(sentences)
-
-    # 2. Separate out definition sentences from general content
-    def_sentence_set = set()
-    for term, desc in definitions:
-        for s in sentences:
-            if term in s:
-                def_sentence_set.add(s)
-                break
-
-    general = [s for s in sentences if s not in def_sentence_set and len(s) > 40]
-
-    # 3. Overview: first 2–3 non-definition sentences as intro
-    overview_sents = []
-    for s in sentences[:10]:
-        if len(s) > 50 and not re.match(r"^[A-Z][^:]{2,40}:", s):
-            overview_sents.append(s)
-        if len(overview_sents) >= 2:
-            break
-    if not overview_sents:
-        overview_sents = [sentences[0]] if sentences else ["This document covers core academic concepts."]
-
-    # 4. Topic chunks — ALL general content, one point per bullet for complete coverage
-    topic_chunks = _chunk_into_topics(general)
-
-    parts = []
-
-    # ─── Overview ───
-    parts.append("## 📖 Overview")
-    for s in overview_sents:
-        parts.append(s)
-
-    parts.append("\n---")
-
-    # ─── Key Concepts & Definitions (all terms, with examples) ───
-    parts.append("\n## 🗂️ Key Concepts & Definitions")
-    if definitions:
-        for term, desc in definitions:
-            short_desc = desc[:220] + "…" if len(desc) > 220 else desc
-            entry = f"**{term}** — {short_desc}"
-            # Look for an example in the document for this term
-            example = _extract_example_for_term(term, sentences)
-            if example and example not in desc:
-                short_ex = example[:150] + "…" if len(example) > 150 else example
-                entry += f"\n  - *Example: {short_ex}*"
-            parts.append(entry)
+    summary_parts = []
+    
+    # Try to extract headers/chapter title from top lines
+    sections = []
+    for line in text.split("\n")[:40]:
+        line = line.strip()
+        if re.match(r"^(Chapter|Section|Unit|Part|Module)\s+\d+.*$", line, re.IGNORECASE) or (len(line) < 60 and line.isupper() and len(line) > 5):
+            sections.append(line)
+            
+    if sections:
+        sec_title = " / ".join(sections[:3])
+        summary_parts.append(f"### 📖 {sec_title}\n")
+        
+    if defs:
+        summary_parts.append("#### 🔑 Key Concepts & Definitions")
+        for term, desc in defs[:20]:
+            summary_parts.append(f"- **{term}**: {desc}")
     else:
-        parts.append("**No explicit definitions detected** — refer to the Core Topics section below for full content.")
-
-    parts.append("\n---")
-
-    # ─── Core Topics (full document coverage — one point per line) ───
-    parts.append("\n## 📚 Core Topics")
-    if topic_chunks:
-        for sentence in topic_chunks:
-            # Clean up any remaining PDF artifacts inline
-            clean = re.sub(r'[●•◦]', '', sentence).strip()
-            clean = re.sub(r'\s{2,}', ' ', clean)
-            if clean:
-                parts.append(f"- {clean}")
-    else:
-        parts.append("- Review the document directly for topic coverage.")
-
-    parts.append("\n---")
-
-    # ─── Exam Tips ───
-    parts.append("\n## ⭐ Exam Preparation Tips")
-    parts.append("- Focus on all **key terms and definitions** — these are the most common exam targets.")
-    parts.append("- Pay attention to **examples** — they often appear in exam questions.")
-    parts.append("- Use **Flashcards** to test active recall of every key term.")
-    parts.append("- Take the **Practice Quiz** to simulate exam conditions.")
-    parts.append("- Connect concepts to each other — exams often test comparisons and contrasts.")
-
-    parts.append("\n---")
-
-    # ─── Study Insight callout ───
-    if definitions:
-        insight_term, insight_desc = definitions[0]
-        short = insight_desc[:140] + "…" if len(insight_desc) > 140 else insight_desc
-        parts.append(f"\n> 💡 **Study Insight**: **{insight_term}** — {short}")
-    elif general:
-        parts.append(f"\n> 💡 **Study Insight**: {general[0][:180]}…")
-    else:
-        parts.append("\n> 💡 **Study Insight**: Focus on understanding relationships between concepts rather than memorizing isolated facts.")
-
-    return f"## {heading}\n\n" + "\n\n".join(parts)
-
-
-
-
-
+        # Fallback to general sentences
+        sentences = _sentences(text, 15)
+        summary_parts.append("#### 📝 Core Study Points")
+        for sentence in sentences:
+            summary_parts.append(f"- {sentence}")
+            
+    # Include sentences with educational impact
+    important_sentences = []
+    all_sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    for s in all_sentences:
+        s = s.strip()
+        if any(w in s.lower() for w in ["important", "consequence", "theory", "development", "process", "result", "benefit"]):
+            if 35 < len(s) < 250:
+                important_sentences.append(s)
+                if len(important_sentences) >= 8:
+                    break
+                    
+    if important_sentences:
+        summary_parts.append("\n#### 💡 Core Learning Insights")
+        for s in important_sentences:
+            summary_parts.append(f"- {s}")
+            
+    return f"## {heading}\n\n" + "\n\n".join(summary_parts)
 
 
 def _fallback_flashcards(text, flashcard_count=12):
-    sentences = _split_into_sentences(text)
-    definitions = _extract_colon_definitions(sentences)
-    
-    # 1. If we have fewer than requested definitions, try mining for sentence definitions (e.g., "term refers to...")
-    seen_terms = {t.lower() for t, _ in definitions}
-    if len(definitions) < flashcard_count:
-        for s in sentences:
-            s_clean = s.strip()
-            # Avoid repeating already found terms
-            if any(term in s_clean for term, _ in definitions):
-                continue
-            for ind in [" refers to ", " is defined as ", " refers to the ", " is the study of "]:
-                if ind in s_clean:
-                    parts = s_clean.split(ind, 1)
-                    term = parts[0].strip()
-                    desc = parts[1].strip()
-                    if 2 <= len(term.split()) <= 5 and len(desc) >= 15:
-                        term_cap = term.capitalize()
-                        if term_cap.lower() not in seen_terms:
-                            seen_terms.add(term_cap.lower())
-                            definitions.append((term_cap, desc))
-                            break
-            if len(definitions) >= flashcard_count:
-                break
-                
-    # 2. If we still have fewer, pad with key concepts parsed directly from content lines
-    if len(definitions) < (flashcard_count // 2 + 1):
-        for s in sentences:
-            if len(s) > 50 and not any(term in s for term, _ in definitions):
-                words = s.split()
-                if len(words) > 8:
-                    q = " ".join(words[:4]) + "..."
-                    a = s
-                    definitions.append((q, a))
-            if len(definitions) >= flashcard_count:
-                break
-
+    defs = _extract_definitions(text)
     cards = []
-    for term, desc in definitions[:flashcard_count]:
-        cards.append({
-            "question": term,
-            "answer": desc
-        })
-        
-    # Safeguard
+    
+    if defs:
+        for term, desc in defs[:flashcard_count]:
+            cards.append({
+                "question": term,
+                "answer": desc
+            })
+    
+    # If not enough definitions, pad with general sentences
+    if len(cards) < flashcard_count:
+        sentences = _sentences(text, flashcard_count * 2)
+        idx = 1
+        for sentence in sentences:
+            # Skip sentences that duplicate already found terms
+            if any(c["question"] in sentence for c in cards):
+                continue
+            cards.append({
+                "question": f"Concept {idx}",
+                "answer": sentence
+            })
+            idx += 1
+            if len(cards) >= flashcard_count:
+                break
+            
+    # Ultimate safeguard
     if not cards:
         cards.append({
             "question": "Cognitive Development",
             "answer": "The progression of logical thinking and reasoning ability."
         })
-        
+            
     return json.dumps(cards, indent=2)
 
 
 def _fallback_quiz(text):
-    sentences = _split_into_sentences(text)
-    definitions = _extract_colon_definitions(sentences)
-    
-    # Try to extract text-mined definitions to get a rich vocabulary base
-    seen_terms = {t.lower() for t, _ in definitions}
-    for s in sentences:
-        s_clean = s.strip()
-        if any(term in s_clean for term, _ in definitions):
-            continue
-        for ind in [" refers to ", " is defined as ", " refers to the ", " is the study of "]:
-            if ind in s_clean:
-                parts = s_clean.split(ind, 1)
-                term = parts[0].strip()
-                desc = parts[1].strip()
-                if 2 <= len(term.split()) <= 5 and len(desc) >= 15:
-                    term_cap = term.capitalize()
-                    if term_cap.lower() not in seen_terms:
-                        seen_terms.add(term_cap.lower())
-                        definitions.append((term_cap, desc))
-                        break
-    
+    defs = _extract_definitions(text)
     questions = []
     
-    # 1. First Pass: Generate high-quality definition matching questions
-    all_descs = [desc for _, desc in definitions]
-    for idx, (term, desc) in enumerate(definitions):
-        # Retrieve wrong answers from other terms in the document for real conceptual testing
-        distractors = [d for d in all_descs if d != desc]
-        
-        # Pad with general academic distractors if we have too few terms
-        while len(distractors) < 3:
-            distractors.append(f"A cognitive framework that is unrelated to the scope of {term}.")
-            distractors.append("A secondary hypothesis refuted by the active study context.")
-            distractors.append("An invalid term detail not supported by the document facts.")
-            
-        opts = [desc] + distractors[:3]
-        # Shuffle options randomly based on the index position
-        rot = idx % 4
-        opts = opts[rot:] + opts[:rot]
-        
-        questions.append({
-            "question": f"Based on the study materials, which option correctly defines or describes '{term}'?",
-            "options": opts,
-            "answer": desc
-        })
-        if len(questions) >= 10:
-            break
-            
-    # 2. Second Pass: Generate comprehension questions from key informative sentences
-    if len(questions) < 10:
-        info_sentences = []
-        for s in sentences:
-            s_lower = s.lower()
-            if any(keyword in s_lower for keyword in [" explains ", " indicates ", " suggests ", " is a ", " are the "]):
-                if len(s) > 50 and not any(term in s for term, _ in definitions):
-                    info_sentences.append(s)
-                    
-        for idx, sent in enumerate(info_sentences):
-            opts = [
-                sent,
-                "This statement represents a common misconception that is not supported by the document.",
-                "This detail refers to a secondary study theory not covered in the active summary.",
-                "This concept is invalid or directly refuted by the source material."
-            ]
-            rot = (idx + len(questions)) % 4
-            opts = opts[rot:] + opts[:rot]
+    if len(defs) >= 4:
+        for i, (term, desc) in enumerate(defs[:10]):
+            distractors = [d for t, d in defs if t != term]
+            if len(distractors) < 3:
+                distractors = ["Not mentioned in the document.", "The opposite of the stated theory.", "A concept from a different chapter."]
+            else:
+                distractors = distractors[:3]
+                
+            options = [desc] + distractors
+            # Deterministic rotation to shuffle options
+            rot = i % 4
+            options = options[rot:] + options[:rot]
             
             questions.append({
-                "question": f"Based on the document facts and key points, which of the following is correct regarding this concept:\n\n\"{sent[:130]}...\"?",
-                "options": opts,
-                "answer": sent
+                "question": f"Which statement best defines the concept of '{term}'?",
+                "options": options,
+                "answer": desc
             })
-            if len(questions) >= 10:
-                break
-
+    else:
+        sentences = _sentences(text, 12)
+        for index, sentence in enumerate(sentences[:10], start=1):
+            questions.append({
+                "question": f"Regarding the key points, which of the following is correct about point {index}?",
+                "options": [
+                    sentence,
+                    "This statement is incorrect or unrelated to the text.",
+                    "The author argues against this point.",
+                    "This concept is not supported by the document."
+                ],
+                "answer": sentence
+            })
+            
     # Safeguard
     if not questions:
         questions.append({
@@ -373,81 +208,25 @@ def _fallback_quiz(text):
             ],
             "answer": "It involves the progression of logical thinking and reasoning ability."
         })
-        
     return json.dumps(questions, indent=2)
 
 
-STOP_WORDS = {
-    "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
-    "this", "that", "these", "those", "their", "they", "them", "with", "from",
-    "about", "here", "there", "then", "than", "been", "have", "were", "your",
-    "some", "many", "more", "most", "only", "other", "such", "very", "would",
-    "explain", "explainable", "define", "definition", "describe", "describing",
-    "summarize", "discuss", "identify", "tell", "give", "show", "find", "list",
-    "please", "help", "me", "get", "info", "information"
-}
-
-
 def _fallback_answer(text, question):
+    sentences = _sentences(text, 25)
     if not question:
         return "Please enter a question."
 
-    sentences = _split_into_sentences(text)
-    definitions = _extract_colon_definitions(sentences)
-    question_lower = question.lower()
-
-    # 1. First Pass: Look for exact or matching key concepts & definitions
-    matching_defs = []
-    for term, desc in definitions:
-        term_lower = term.lower()
-        # Check if the exact term or key parts of it are queried in the question
-        if term_lower in question_lower or (len(term_lower) > 3 and term_lower in question_lower):
-            matching_defs.append((term, desc))
-
-    if matching_defs:
-        ans = ["Based on the uploaded document:\n"]
-        for term, desc in matching_defs:
-            ans.append(f"**{term}**: {desc}\n")
-            ex = _extract_example_for_term(term, sentences)
-            if ex:
-                ans.append(f"  - *Example from document*: {ex}\n")
-        return "\n".join(ans)
-
-    # 2. Second Pass: Find matching sentences based on keyword matching + definition-indicator scoring
-    keywords = [
-        word.lower() 
-        for word in re.findall(r"[A-Za-z0-9]+", question) 
-        if len(word) > 3 and word.lower() not in STOP_WORDS
+    keywords = [word.lower() for word in re.findall(r"[A-Za-z0-9]+", question) if len(word) > 3]
+    matches = [
+        sentence
+        for sentence in sentences
+        if any(keyword in sentence.lower() for keyword in keywords)
     ]
 
-    scored_matches = []
-    if keywords:
-        for s in sentences:
-            s_lower = s.lower()
-            # Calculate match score based on keyword frequency
-            score = sum(2 for kw in keywords if kw in s_lower)
-            if score > 0:
-                # Add score weight if it contains definition clues
-                if any(ind in s_lower for ind in [" is ", " refers to ", " defined as ", " means ", " explains ", " study of "]):
-                    score += 3
-                # Add score weight if the sentence starts directly with the keyword (likely a definition entry)
-                if any(s_lower.startswith(kw) for kw in keywords):
-                    score += 2
-                scored_matches.append((score, s))
+    if not matches:
+        matches = sentences[:5]
 
-        # Sort matches by score descending
-        scored_matches.sort(key=lambda x: x[0], reverse=True)
-
-    matches = [item[1] for item in scored_matches[:3]]
-
-    if matches:
-        return "Based on the uploaded document:\n\n" + "\n".join(f"- {match}" for match in matches)
-
-    # 3. Fallback: return top general sentences
-    fallback_sents = [s for s in sentences if len(s) > 40][:3]
-    return "Based on the uploaded document:\n\n" + "\n".join(f"- {s}" for s in fallback_sents)
-
-
+    return "Based on the uploaded document:\n\n" + "\n".join(f"- {match}" for match in matches)
 
 
 def _fallback_output(mode, text, language, question=None, flashcard_count=12):
