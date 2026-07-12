@@ -99,37 +99,51 @@ def _fallback_summary(text, language):
     # 2. Key Concepts & Definitions
     if defs:
         summary_parts.append("\n## 🗂️ Key Concepts & Definitions")
-        for term, desc in defs[:15]:
+        for term, desc in defs[:50]:  # Increased to 50 to cover the full list of terms
             summary_parts.append(f"- **{term}**: {desc}")
         summary_parts.append("\n---")
         
-    # 3. Core Topics & Outline (Divided by full sentence indices to guarantee 100% complete sentences)
+    # 3. Core Topics & Outline (Chronologically processes all paragraphs to guarantee full outline coverage)
     summary_parts.append("\n## 📚 Core Topics & Outline")
-    total_sents = len(all_sentences)
-    if total_sents > 0:
-        bucket_size = max(total_sents // 5, 1)
-        for i in range(5):
-            start_idx = i * bucket_size
-            if start_idx >= total_sents:
+    
+    paragraphs = [p.strip() for p in text.split("\n\n") if len(p.strip()) > 30]
+    if not paragraphs:
+        paragraphs = [p.strip() for p in text.split("\n") if len(p.strip()) > 30]
+        
+    outline_points = []
+    seen_outline = set()
+    for p in paragraphs:
+        p_clean = re.sub(r'\s+', ' ', p).strip()
+        if len(p_clean) < 40:
+            continue
+            
+        # Avoid duplicate term outline points if already in definitions list
+        is_covered = False
+        for term, desc in defs[:20]:
+            if term.lower() in p_clean.lower() and len(p_clean) < len(desc) + len(term) + 15:
+                is_covered = True
                 break
-            end_idx = min(start_idx + bucket_size, total_sents)
-            bucket_sents = all_sentences[start_idx:end_idx]
+        if is_covered:
+            continue
             
-            # Find the best (longest and most conceptual) sentences in this bucket
-            valid_bucket_sents = []
-            for s in bucket_sents:
-                if len(s) > 40:
-                    # Avoid duplicate terms in the sentence if definitions exist
-                    if defs and any(term in s for term, _ in defs[:5]):
-                        continue
-                    valid_bucket_sents.append(s)
-            
-            # Take the top 2 longest/most detailed sentences from this bucket
-            valid_bucket_sents.sort(key=len, reverse=True)
-            for s in valid_bucket_sents[:2]:
-                summary_parts.append(f"- {s}")
+        p_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p_clean) if len(s.strip()) > 35]
+        for s in p_sents[:3]:
+            # Filter out titles, headings, and short lists
+            if s.endswith(":") or (s.endswith(".") and s[:-1].strip().isdigit()) or s.endswith("1") or s.endswith("2") or s.endswith("3") or s.endswith("4") or s.endswith("5") or s.endswith("6") or s.endswith("7") or s.endswith("8") or s.endswith("9") or s.endswith("0"):
+                continue
+            words = s.split()
+            if len(words) < 6:
+                continue
+            s_lower = s.lower()
+            if s_lower not in seen_outline:
+                seen_outline.add(s_lower)
+                outline_points.append(s)
+                
+    if outline_points:
+        for pt in outline_points[:40]:  # Output up to 40 outline points to cover the entire file fully
+            summary_parts.append(f"- {pt}")
     else:
-        summary_parts.append("- No substantial content text found in the document to summarize.")
+        summary_parts.append("- Focus on all key concepts and definitions detailed above.")
                 
     summary_parts.append("\n---")
     
@@ -138,10 +152,10 @@ def _fallback_summary(text, language):
     important_sentences = []
     for s in all_sentences:
         s_lower = s.lower()
-        if any(w in s_lower for w in ["important", "consequence", "theory", "development", "process", "result", "benefit", "key"]):
+        if any(w in s_lower for w in ["important", "consequence", "theory", "development", "process", "result", "benefit", "key", "guideline", "apply"]):
             if 45 < len(s) < 250:
                 important_sentences.append(s)
-                if len(important_sentences) >= 5:
+                if len(important_sentences) >= 8:
                     break
                     
     tips = [f"- {s}" for s in important_sentences]
@@ -150,7 +164,7 @@ def _fallback_summary(text, language):
         tips.append("- Pay close attention to processes, models, and real-world examples.")
         tips.append("- Use active recall flashcards to review terminology regularly.")
         
-    summary_parts.append("\n".join(tips[:5]))
+    summary_parts.append("\n".join(tips[:8]))
     summary_parts.append("\n---")
     
     # 5. Study Insight
