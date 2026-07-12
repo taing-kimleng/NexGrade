@@ -80,11 +80,17 @@ def _fallback_summary(text, language):
     heading = "Smart Summary" if language == "en" else "សេចក្តីសង្ខេប"
     summary_parts = []
     
+    # Normalise whitespace but keep paragraphs together for sentence parsing
+    cleaned = re.sub(r'[ \t]+', ' ', text)
+    cleaned = re.sub(r'\n+', ' ', cleaned).strip()
+    # Split the entire text into full, complete sentences
+    raw_sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+    all_sentences = [s.strip() for s in raw_sentences if len(s.strip()) > 20]
+    
     # 1. Overview
-    sentences = _sentences(text, 100)
-    overview_sents = [s for s in sentences if len(s) > 40][:3]
+    overview_sents = [s for s in all_sentences if len(s) > 45][:3]
     if not overview_sents:
-        overview_sents = [sentences[0]] if sentences else ["This document covers core academic concepts."]
+        overview_sents = all_sentences[:3] if all_sentences else ["This document covers core academic concepts."]
         
     summary_parts.append("## 📖 Overview")
     summary_parts.append(" ".join(overview_sents))
@@ -97,36 +103,43 @@ def _fallback_summary(text, language):
             summary_parts.append(f"- **{term}**: {desc}")
         summary_parts.append("\n---")
         
-    # 3. Core Topics & Outline (Divided into equal chunks to cover 100% of the document content)
+    # 3. Core Topics & Outline (Divided by full sentence indices to guarantee 100% complete sentences)
     summary_parts.append("\n## 📚 Core Topics & Outline")
-    # Split text into 5 chunks
-    total_len = len(text)
-    chunk_size = max(total_len // 5, 500)
-    for i in range(5):
-        start = i * chunk_size
-        if start >= total_len:
-            break
-        end = min(start + chunk_size, total_len)
-        chunk_text = text[start:end]
-        chunk_sents = _sentences(chunk_text, 10)
-        valid_sents = [s for s in chunk_sents if len(s) > 35]
-        if valid_sents:
-            # Select first 2 sentences of this chunk to represent it
-            for s in valid_sents[:2]:
-                # Prevent duplication with definitions
-                if defs and any(term in s for term, _ in defs[:5]):
-                    continue
+    total_sents = len(all_sentences)
+    if total_sents > 0:
+        bucket_size = max(total_sents // 5, 1)
+        for i in range(5):
+            start_idx = i * bucket_size
+            if start_idx >= total_sents:
+                break
+            end_idx = min(start_idx + bucket_size, total_sents)
+            bucket_sents = all_sentences[start_idx:end_idx]
+            
+            # Find the best (longest and most conceptual) sentences in this bucket
+            valid_bucket_sents = []
+            for s in bucket_sents:
+                if len(s) > 40:
+                    # Avoid duplicate terms in the sentence if definitions exist
+                    if defs and any(term in s for term, _ in defs[:5]):
+                        continue
+                    valid_bucket_sents.append(s)
+            
+            # Take the top 2 longest/most detailed sentences from this bucket
+            valid_bucket_sents.sort(key=len, reverse=True)
+            for s in valid_bucket_sents[:2]:
                 summary_parts.append(f"- {s}")
+    else:
+        summary_parts.append("- No substantial content text found in the document to summarize.")
                 
     summary_parts.append("\n---")
     
     # 4. Exam Preparation Tips
     summary_parts.append("\n## ⭐ Exam Preparation Tips")
     important_sentences = []
-    for s in sentences:
+    for s in all_sentences:
         s_lower = s.lower()
         if any(w in s_lower for w in ["important", "consequence", "theory", "development", "process", "result", "benefit", "key"]):
-            if 35 < len(s) < 250:
+            if 45 < len(s) < 250:
                 important_sentences.append(s)
                 if len(important_sentences) >= 5:
                     break
