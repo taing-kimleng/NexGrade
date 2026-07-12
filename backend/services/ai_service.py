@@ -70,10 +70,7 @@ def _extract_definitions(text):
 
 
 def _sentences(text, limit=12):
-    # Normalise whitespace but keep paragraphs together
-    cleaned = re.sub(r'[ \t]+', ' ', text)
-    cleaned = re.sub(r'\n+', ' ', cleaned).strip()
-    parts = re.split(r"(?<=[.!?])\s+", cleaned)
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
     return [part.strip() for part in parts if len(part.strip()) > 15][:limit]
 
 
@@ -82,75 +79,44 @@ def _fallback_summary(text, language):
     heading = "Smart Summary" if language == "en" else "សេចក្តីសង្ខេប"
     summary_parts = []
     
-    # 1. Overview
-    sentences = _sentences(text, 100) # Get all sentences
-    overview_sents = [s for s in sentences if len(s) > 40][:3]
-    if not overview_sents:
-        overview_sents = [sentences[0]] if sentences else ["This document covers core academic concepts."]
+    # Try to extract headers/chapter title from top lines
+    sections = []
+    for line in text.split("\n")[:40]:
+        line = line.strip()
+        if re.match(r"^(Chapter|Section|Unit|Part|Module)\s+\d+.*$", line, re.IGNORECASE) or (len(line) < 60 and line.isupper() and len(line) > 5):
+            sections.append(line)
+            
+    if sections:
+        sec_title = " / ".join(sections[:3])
+        summary_parts.append(f"### 📖 {sec_title}\n")
         
-    summary_parts.append("## 📖 Overview")
-    summary_parts.append(" ".join(overview_sents))
-    summary_parts.append("\n---")
-    
-    # 2. Key Concepts & Definitions
     if defs:
-        summary_parts.append("\n## 🗂️ Key Concepts & Definitions")
-        for term, desc in defs[:15]:
-            summary_parts.append(f"**{term}** — {desc}")
-        summary_parts.append("\n---")
-        
-    # 3. Core Topics & Outline (Divided into equal chunks to cover 100% of the document content)
-    summary_parts.append("\n## 📚 Core Topics & Outline")
-    # Split text into 5 chunks
-    total_len = len(text)
-    chunk_size = max(total_len // 5, 500)
-    for i in range(5):
-        start = i * chunk_size
-        if start >= total_len:
-            break
-        end = min(start + chunk_size, total_len)
-        chunk_text = text[start:end]
-        chunk_sents = _sentences(chunk_text, 10)
-        # Filter for sentences longer than 35 chars
-        valid_sents = [s for s in chunk_sents if len(s) > 35]
-        if valid_sents:
-            # Select first 2 sentences of this chunk to represent it
-            for s in valid_sents[:2]:
-                # Prevent duplication with definitions
-                if defs and any(term in s for term, _ in defs[:5]):
-                    continue
-                summary_parts.append(f"- {s}")
-                
-    summary_parts.append("\n---")
-    
-    # 4. Exam Preparation Tips & Insights
-    summary_parts.append("\n## ⭐ Exam Preparation Tips")
+        summary_parts.append("#### 🔑 Key Concepts & Definitions")
+        for term, desc in defs[:20]:
+            summary_parts.append(f"- **{term}**: {desc}")
+    else:
+        # Fallback to general sentences
+        sentences = _sentences(text, 15)
+        summary_parts.append("#### 📝 Core Study Points")
+        for sentence in sentences:
+            summary_parts.append(f"- {sentence}")
+            
+    # Include sentences with educational impact
     important_sentences = []
-    for s in sentences:
-        s_lower = s.lower()
-        if any(w in s_lower for w in ["important", "consequence", "theory", "development", "process", "result", "benefit", "key"]):
+    all_sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    for s in all_sentences:
+        s = s.strip()
+        if any(w in s.lower() for w in ["important", "consequence", "theory", "development", "process", "result", "benefit"]):
             if 35 < len(s) < 250:
                 important_sentences.append(s)
-                if len(important_sentences) >= 5:
+                if len(important_sentences) >= 8:
                     break
                     
-    # Default tips if not enough found
-    tips = [f"- {s}" for s in important_sentences]
-    while len(tips) < 4:
-        tips.append("- Focus on all key concepts and definitions from the text.")
-        tips.append("- Pay close attention to processes, models, and real-world examples.")
-        tips.append("- Use active recall flashcards to review terminology regularly.")
-        
-    summary_parts.append("\n".join(tips[:5]))
-    summary_parts.append("\n---")
-    
-    # 5. Study Insight
-    if defs:
-        insight_term, insight_desc = defs[0]
-        summary_parts.append(f"\n> 💡 **Study Insight**: **{insight_term}** — {insight_desc}")
-    else:
-        summary_parts.append("\n> 💡 **Study Insight**: Focus on understanding relationships between concepts rather than memorizing isolated facts.")
-        
+    if important_sentences:
+        summary_parts.append("\n#### 💡 Core Learning Insights")
+        for s in important_sentences:
+            summary_parts.append(f"- {s}")
+            
     return f"## {heading}\n\n" + "\n\n".join(summary_parts)
 
 
@@ -164,29 +130,13 @@ def _fallback_flashcards(text, flashcard_count=12):
                 "question": term,
                 "answer": desc
             })
-    
-    # If not enough definitions, pad with general sentences
-    if len(cards) < flashcard_count:
-        sentences = _sentences(text, flashcard_count * 2)
-        idx = 1
-        for sentence in sentences:
-            # Skip sentences that duplicate already found terms
-            if any(c["question"] in sentence for c in cards):
-                continue
+    else:
+        sentences = _sentences(text, flashcard_count)
+        for index, sentence in enumerate(sentences[:flashcard_count], start=1):
             cards.append({
-                "question": f"Concept {idx}",
+                "question": f"Concept {index}",
                 "answer": sentence
             })
-            idx += 1
-            if len(cards) >= flashcard_count:
-                break
-            
-    # Ultimate safeguard
-    if not cards:
-        cards.append({
-            "question": "Cognitive Development",
-            "answer": "The progression of logical thinking and reasoning ability."
-        })
             
     return json.dumps(cards, indent=2)
 
@@ -214,8 +164,8 @@ def _fallback_quiz(text):
                 "answer": desc
             })
     else:
-        sentences = _sentences(text, 12)
-        for index, sentence in enumerate(sentences[:10], start=1):
+        sentences = _sentences(text, 10)
+        for index, sentence in enumerate(sentences[:6], start=1):
             questions.append({
                 "question": f"Regarding the key points, which of the following is correct about point {index}?",
                 "options": [
@@ -227,18 +177,6 @@ def _fallback_quiz(text):
                 "answer": sentence
             })
             
-    # Safeguard
-    if not questions:
-        questions.append({
-            "question": "Which of the following is correct regarding cognitive development?",
-            "options": [
-                "It involves the progression of logical thinking and reasoning ability.",
-                "It is completely unaffected by social experiences.",
-                "It stops completely after early childhood.",
-                "It is a purely physiological process without cognitive aspects."
-            ],
-            "answer": "It involves the progression of logical thinking and reasoning ability."
-        })
     return json.dumps(questions, indent=2)
 
 
