@@ -5,76 +5,73 @@
 [![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-4285F4.svg?style=flat&logo=googlegemini)](https://aistudio.google.com/)
 [![Deployed on Vercel](https://img.shields.io/badge/Frontend-Vercel-000000.svg?style=flat&logo=vercel)](https://nexgrade.online)
 [![Deployed on Render](https://img.shields.io/badge/Backend-Render-46E3B7.svg?style=flat&logo=render)](https://nexgrade-api.onrender.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > 🌐 **Live at [nexgrade.online](https://nexgrade.online)**
 
-An advanced web application built for university students to streamline PDF lecture extraction, generate interactive study tools, and share notes via a public community feed or secure private access links.
+NexGrade turns lecture PDFs into interactive study material. Upload a document, and the platform extracts the text and generates summaries, flashcards, quizzes, and a document-grounded Q&A assistant — in **English or Khmer**. Notes can stay private, be shared via a secure link, or be published to a public community feed for classmates to discover and star.
 
-Designed with a **premium Japanese minimalist aesthetic** supporting both dark and light modes, Zen mode toggles, and Pomodoro focus timers.
+Built with a **premium Japanese minimalist aesthetic**, supporting dark/light themes, a Zen focus mode, and a built-in Pomodoro timer.
 
 ---
 
-## 🌐 Deployment
+## Table of Contents
+
+- [Live Deployment](#-live-deployment)
+- [Key Features](#-key-features)
+- [Technology Stack](#-technology-stack)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Running Tests](#-running-tests)
+- [API Reference](#-api-reference)
+- [Security](#-security)
+- [Known Limitations & Roadmap](#-known-limitations--roadmap)
+- [License](#-license)
+
+---
+
+## 🌐 Live Deployment
 
 | Service | URL |
 |---|---|
 | **Frontend** | https://nexgrade.online |
 | **Backend API** | https://nexgrade-api.onrender.com |
-| **API Docs** | https://nexgrade-api.onrender.com/docs |
-
----
-
-## 📂 Project Architecture & Directory Map
-
-```text
-study-center/
-├── backend/                  # FastAPI Python REST API
-│   ├── migrations/           # Supabase PostgreSQL schema and RLS policies
-│   ├── services/             # Core logic layers
-│   │   ├── ai_service.py     # Gemini model cascade & local fallback study engines
-│   │   └── pdf_service.py    # PyPDF text extraction
-│   ├── config.py             # Environment configurations (CORS, Admin keys)
-│   ├── main.py               # REST route entry points and middleware
-│   ├── requirements.txt      # Version-pinned Python dependencies
-│   ├── test_main.py          # Backend Pytest suite (5 tests)
-│   └── Procfile              # Production server start configuration
-├── frontend/                 # Client SPA Application
-│   ├── index.html            # Core mobile-responsive SPA markup
-│   ├── style.css             # Layouts, themes, animations, micro-interactions
-│   └── app.js                # Router guards, local storage cache, API bindings
-└── README.md                 # Project documentation
-```
+| **API Docs (Swagger)** | https://nexgrade-api.onrender.com/docs |
 
 ---
 
 ## 🚀 Key Features
 
 ### 1. Smart PDF Extraction
-- Upload text-based lecture notes and PDF textbooks up to **100 MB**.
-- Processes documents server-side using `PyPDF` for secure structured text extraction.
+- Upload text-based lecture notes and textbooks up to **100 MB**.
+- Server-side text extraction using `pypdf`. (Scanned/image-only PDFs are not supported — no OCR step yet.)
 
 ### 2. Four Interactive AI Study Modes
-Powered by a **Gemini model cascade** — automatically tries the best available model (gemini-2.5-flash → gemini-2.0-flash → gemini-flash-latest → lite variants), falling back to a local engine only if all models are unavailable.
+Powered by a **Gemini model cascade** — the backend automatically tries the best available model and falls back to the next one on quota or availability errors, with a local rule-based engine as the final fallback so the app still works without an API key:
+
+`gemini-2.5-flash → gemini-2.0-flash → gemini-flash-latest → gemini-2.0-flash-lite → gemini-2.5-flash-lite → local fallback`
 
 | Mode | Description |
 |---|---|
-| 📋 **Smart Summary** | Claude-style structured layouts: key definitions, theories, relationships, and exam tips covering the full document |
-| 🗃️ **Flashcards** | Customisable deck size (6 / 12 / 18 / 24 cards). Interactive flippable cards for active recall drilling |
-| 📝 **Practice Quiz** | 10 comprehensive multiple-choice questions testing comprehension, cause-effect, and concept application with scoring |
-| 💬 **Q&A Sandbox** | Document-grounded query engine that answers from the document first, then supplements with general knowledge |
+| 📋 **Smart Summary** | Structured breakdown covering key definitions, theories, relationships, and exam tips for the full document |
+| 🗃️ **Flashcards** | Configurable deck size (6 / 12 / 18 / 24 cards), interactive flip-to-reveal cards for active recall |
+| 📝 **Practice Quiz** | 10 multiple-choice questions testing comprehension, cause-effect reasoning, and concept application, with scoring |
+| 💬 **Q&A Sandbox** | Document-grounded query engine — answers from the uploaded document first, then supplements with general knowledge |
 
-### 3. Collaborative Community Feed
+### 3. Bilingual AI Output
+- Every study mode can generate responses in **English or Khmer (ភាសាខ្មែរ)**, selectable at upload time and per-request.
+
+### 4. Collaborative Community Feed
 - Toggle document visibility: **Private**, **Public Feed**, or **Link Only**.
 - Subject tag and course code filtering.
-- Public profiles displaying contributions and stars received.
-- Tokenised private sharing links for studying with friends.
+- Public profiles showing contributions and stars received.
+- Tokenised private-share links for studying with friends.
 
-### 4. User Accounts & Authentication
+### 5. User Accounts & Authentication
 - Email/password registration and login via **Supabase Auth**.
-- Persistent sessions with JWT tokens stored in `localStorage`.
+- Persistent sessions using JWT tokens stored in `localStorage`.
 - Guest mode for unauthenticated browsing.
-- Admin role enforcement via server-side `ADMIN_EMAIL` check.
+- Admin role enforcement via a server-side `ADMIN_EMAIL` check (never client-side).
 
 ---
 
@@ -83,60 +80,104 @@ Powered by a **Gemini model cascade** — automatically tries the best available
 | Layer | Technology | Purpose |
 |---|---|---|
 | **Backend** | Python 3.11 + FastAPI | Async REST API |
-| **AI Layer** | Google Gemini API (cascade: 2.5-flash → 2.0-flash → flash-latest → lite) | Summaries, flashcards, quizzes, Q&A |
-| **Database & Auth** | Supabase PostgreSQL + Supabase Auth | User accounts, documents, stars, RLS |
+| **AI Layer** | Google Gemini API (5-model cascade + local fallback) | Summaries, flashcards, quizzes, Q&A |
+| **Database & Auth** | Supabase PostgreSQL + Supabase Auth | User accounts, documents, stars, Row-Level Security |
 | **Storage** | Supabase Storage Buckets | PDF binary file uploads |
-| **Frontend** | Vanilla HTML5 / CSS3 / JavaScript | Responsive single-page application (SPA) |
+| **Frontend** | Vanilla HTML5 / CSS3 / JavaScript | Responsive single-page application (SPA), no build step |
 | **Frontend Hosting** | Vercel | Auto-deploy from GitHub `main` branch |
 | **Backend Hosting** | Render | Auto-deploy from GitHub `main` branch |
 | **Custom Domain** | nexgrade.online (Namecheap) | Production domain for frontend & API |
 
 ---
 
-## ⚡ Local Development Setup
+## 📂 Project Structure
 
-### Step 1 — Supabase Configuration
-1. **Create Storage Bucket**: In the Supabase dashboard → **Storage** → create a public bucket named `pdfs`.
-2. **Run Database Migrations**: In Supabase → **SQL Editor**, run the files inside `backend/migrations/` in order:
+```text
+study-center/
+├── backend/
+│   ├── migrations/            # Supabase PostgreSQL schema and RLS policies (run in order)
+│   ├── services/
+│   │   ├── ai_service.py      # Gemini model cascade + local fallback study engines
+│   │   └── pdf_service.py     # pypdf text extraction
+│   ├── config.py              # Environment configuration (CORS, Supabase, admin email)
+│   ├── main.py                # FastAPI route definitions and middleware
+│   ├── requirements.txt       # Version-pinned Python dependencies
+│   ├── test_main.py           # Pytest suite (5 tests)
+│   ├── .env.example           # Template for local environment variables
+│   └── Procfile                # Render process definition
+├── frontend/
+│   ├── index.html             # SPA markup
+│   ├── style.css              # Themes, layout, animations
+│   └── app.js                 # Routing, API bindings, local caching
+├── docs/
+│   ├── api.md                 # Endpoint reference
+│   ├── architecture.md        # System design and data flow
+│   └── user_manual.md         # End-user walkthrough
+└── Procfile                    # Root process definition (deployment)
+```
+
+---
+
+## ⚡ Getting Started
+
+### Prerequisites
+- Python 3.11+
+- A free [Supabase](https://supabase.com) project
+- A free [Google AI Studio](https://aistudio.google.com/) API key (optional — the app runs on a local fallback without one)
+
+### 1. Supabase Configuration
+1. **Storage bucket** — in the Supabase dashboard, go to **Storage** and create a public bucket named `pdfs`.
+2. **Database migrations** — in **SQL Editor**, run the files in `backend/migrations/` **in order**:
    1. `001_create_documents_table.sql`
    2. `002_full_proposal_features.sql`
    3. `003_secure_rls_and_triggers.sql`
    4. `004_fix_anon_rls_policies.sql`
 
-### Step 2 — Gemini API Key
-- Get a free key at [Google AI Studio](https://aistudio.google.com/).
-
-### Step 3 — Backend Server
+### 2. Backend Setup
 ```bash
 cd backend
 python -m venv venv
+
+# Activate the virtual environment
 venv\Scripts\activate        # Windows
-# source venv/bin/activate   # macOS/Linux
+source venv/bin/activate     # macOS/Linux
+
 pip install -r requirements.txt
 ```
 
-Create `backend/.env`:
+Copy the example environment file and fill in your values:
+```bash
+copy .env.example .env       # Windows
+cp .env.example .env         # macOS/Linux
+```
+
 ```env
-GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_KEY=your_gemini_api_key       # optional — local fallback used if omitted
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-anon-public-key
 ALLOWED_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
 ADMIN_EMAIL=your-admin-email@domain.com
 ```
 
-Start the server:
+Start the API:
 ```bash
 uvicorn main:app --reload
-# API available at http://127.0.0.1:8000
-# Swagger docs at http://127.0.0.1:8000/docs
+# API:     http://127.0.0.1:8000
+# Swagger: http://127.0.0.1:8000/docs
 ```
 
-### Step 4 — Frontend
-Open `frontend/index.html` with **VS Code Live Server** (binds on `http://127.0.0.1:5500`), or:
+### 3. Frontend Setup
+Open `frontend/index.html` with VS Code's **Live Server** extension (binds to `http://127.0.0.1:5500`), or serve it directly:
 ```bash
 cd frontend
 python -m http.server 5500
 ```
+
+### 4. Try It Out
+- Sign up, or continue in guest mode.
+- Upload a text-based lecture PDF.
+- Pick a language (English or Khmer) and generate a summary, flashcards, a quiz, or ask a question.
+- Set visibility to **Public Feed** to share it, or generate a **private link**.
 
 ---
 
@@ -147,21 +188,50 @@ cd backend
 pytest -v
 ```
 
-Expected output: **5 passed** covering root, health, features, AI status, and Supabase status endpoints.
+Expected: **5 passed**, covering the root, health check, features, AI status, and Supabase status endpoints.
+
+---
+
+## 📖 API Reference
+
+Full endpoint documentation lives in [`docs/api.md`](docs/api.md), and interactive Swagger docs are available at `/docs` on any running instance. Main route groups:
+
+| Prefix | Purpose |
+|---|---|
+| `/auth/*` | Signup, login, token verification |
+| `/upload-pdf` | PDF upload and text extraction |
+| `/documents/*` | Document library, AI generation, sharing, starring |
+| `/feed` | Public community feed |
+| `/profile` | Student profile management |
+| `/ai/status`, `/supabase/status` | Service readiness checks |
+
+See also [`docs/architecture.md`](docs/architecture.md) for the full data flow and database schema.
 
 ---
 
 ## 🔒 Security
 
-- **CORS Whitelisting**: Only approved origins (`nexgrade.online`, Vercel preview URLs, localhost) are allowed.
-- **URL Parameter Sanitisation**: `?api=` query parameter is validated against a trusted hostname list before storage.
-- **XSS Protection**: All dynamic document IDs and user content are HTML-escaped before rendering.
-- **Row-Level Security (RLS)**: Supabase PostgreSQL tables enforce ownership — students can only modify their own documents.
-- **Server-Side Admin Check**: Admin privileges are validated server-side via `ADMIN_EMAIL` env var, never client-side.
-- **JWT Validation**: All protected endpoints validate Bearer tokens via `supabase.auth.get_user()`.
+- **CORS whitelisting** — only approved origins (`nexgrade.online`, Vercel preview URLs, localhost) are allowed.
+- **URL parameter sanitisation** — the `?api=` query parameter is validated against a trusted hostname allowlist before use.
+- **XSS protection** — dynamic document IDs and user content are HTML-escaped before rendering.
+- **Row-Level Security (RLS)** — Supabase PostgreSQL policies ensure students can only modify their own documents.
+- **Server-side admin check** — admin privileges are validated via the `ADMIN_EMAIL` environment variable, never trusted from the client.
+- **JWT validation** — protected endpoints validate Bearer tokens via `supabase.auth.get_user()`.
+
+---
+
+## 🗺️ Known Limitations & Roadmap
+
+- Scanned/image-only PDFs aren't supported — there's no OCR step yet.
+- AI generation quality depends on Gemini API availability; the local fallback engine is intentionally simpler and meant for demos without a configured key.
+
+Planned / potential improvements:
+- OCR support for scanned lecture slides.
+- Additional output languages beyond English and Khmer.
+- Spaced-repetition scheduling for flashcards.
 
 ---
 
 ## 📄 License
 
-MIT © 2026 NexGrade — Final Year Project
+MIT © 2026 NexGrade — Final Year Project. See [`LICENSE`](LICENSE) for the full text.
