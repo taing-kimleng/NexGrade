@@ -22,8 +22,13 @@ const getBaseUrl = () => {
     const savedApi = localStorage.getItem("study_center_api_url");
     if (savedApi) return savedApi;
 
-    if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
         return "http://127.0.0.1:8000";
+    }
+    // Custom domain — point to Render backend
+    if (host === "nexgrade.online" || host === "www.nexgrade.online") {
+        return "https://nexgrade-api.onrender.com";
     }
     return window.location.origin;
 };
