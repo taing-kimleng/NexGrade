@@ -222,7 +222,7 @@ def signup(payload: SignupRequest):
                         "university": payload.university or "",
                         "major": payload.major or "",
                     },
-                    "email_redirect_to": "https://nexgrade-eta.vercel.app/",
+                    "email_redirect_to": "https://nexgrade.online/",
                 },
             }
         )

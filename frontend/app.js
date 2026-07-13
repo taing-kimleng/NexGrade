@@ -7,7 +7,7 @@ const getBaseUrl = () => {
             const hostname = url.hostname;
             const isLocal = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "";
             const isSameOrigin = url.origin === window.location.origin;
-            const isKnownCloud = hostname.endsWith(".onrender.com") || hostname.endsWith(".railway.app") || hostname.endsWith(".supabase.co") || hostname.endsWith("onrender.com") || hostname.endsWith("railway.app");
+            const isKnownCloud = hostname.endsWith(".onrender.com") || hostname.endsWith(".railway.app") || hostname.endsWith(".supabase.co") || hostname.endsWith("onrender.com") || hostname.endsWith("railway.app") || hostname === "nexgrade.online" || hostname.endsWith(".nexgrade.online");
             if (isLocal || isSameOrigin || isKnownCloud || confirm(`Do you trust this API backend server?\n\n${queryApi}`)) {
                 localStorage.setItem("study_center_api_url", queryApi);
             } else {
