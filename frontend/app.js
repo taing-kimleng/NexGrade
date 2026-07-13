@@ -1824,9 +1824,126 @@ function checkOnboardingState() {
 document.addEventListener("DOMContentLoaded", async () => {
     getClientId();
     initTheme();
+    await handleEmailConfirmation();   // process confirmation link before routing
     initRouter();
     initDropZone();
     updateSessionUI();
     checkOnboardingState();
     await Promise.all([loadProfile(), loadDocuments(), loadFeed(), loadSharedFromHash()]);
 });
+
+// ─────────────────────────────────────────────
+// EMAIL CONFIRMATION HANDLER
+// ─────────────────────────────────────────────
+
+async function handleEmailConfirmation() {
+    // Supabase sends confirmation tokens in the URL hash as:
+    // #access_token=...&refresh_token=...&type=signup
+    // OR as query params when using PKCE: ?token_hash=...&type=signup
+    // OR with an error: #error=...&error_code=otp_expired...
+
+    const hash = window.location.hash;
+    const params = new URLSearchParams(window.location.search);
+
+    // --- Handle error landing (e.g. expired link) ---
+    if (hash.includes("error=") || params.get("error_code")) {
+        const errorDesc = params.get("error_description") || "Email confirmation failed. The link may have expired.";
+        const friendlyMsg = decodeURIComponent(errorDesc).replace(/\+/g, " ");
+
+        // Clean URL without exposing error params
+        window.history.replaceState({}, "", window.location.pathname);
+
+        // Show a toast notification
+        showConfirmationToast(
+            "⚠️ Confirmation Failed",
+            friendlyMsg + " Please sign in and request a new confirmation email.",
+            "error"
+        );
+        return;
+    }
+
+    // --- Handle successful confirmation via URL hash (#access_token=...) ---
+    if (hash.includes("access_token=")) {
+        const hashParams = new URLSearchParams(hash.slice(1));
+        const accessToken = hashParams.get("access_token");
+        const type = hashParams.get("type");
+
+        if (accessToken && type === "signup") {
+            // Clean the URL immediately so tokens are not exposed
+            window.history.replaceState({}, "", window.location.pathname);
+
+            try {
+                // Exchange the token for full session data via backend
+                const data = await apiJSON("/auth/verify-token", { token: accessToken });
+                if (data.success && data.user) {
+                    localStorage.setItem(TOKEN_KEY, accessToken);
+                    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+                    localStorage.removeItem("study_center_guest");
+                    showConfirmationToast(
+                        "✅ Email Confirmed!",
+                        `Welcome to NexGrade, ${data.user.full_name || data.user.email}! Your account is now active.`,
+                        "success"
+                    );
+                }
+            } catch (e) {
+                // Token may already be valid — store it and let session reload handle it
+                localStorage.setItem(TOKEN_KEY, accessToken);
+                showConfirmationToast(
+                    "✅ Email Confirmed!",
+                    "Your email has been confirmed. Welcome to NexGrade!",
+                    "success"
+                );
+            }
+        }
+    }
+}
+
+function showConfirmationToast(title, message, type) {
+    // Remove any existing confirmation toast
+    const existing = document.getElementById("confirmationToast");
+    if (existing) existing.remove();
+
+    const toast = document.createElement("div");
+    toast.id = "confirmationToast";
+    const bgColor = type === "success" ? "var(--emerald, #10b981)" : "var(--warning, #f59e0b)";
+    toast.style.cssText = `
+        position: fixed;
+        top: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 99999;
+        background: ${bgColor};
+        color: #fff;
+        padding: 16px 28px;
+        border-radius: 14px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.22);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 420px;
+        width: 90%;
+        animation: slideInDown 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+        font-family: inherit;
+    `;
+    toast.innerHTML = `
+        <strong style="font-size:1rem;">${title}</strong>
+        <span style="font-size:0.85rem; opacity:0.92;">${message}</span>
+    `;
+
+    // Inject animation keyframe if not already present
+    if (!document.getElementById("toastAnimStyle")) {
+        const style = document.createElement("style");
+        style.id = "toastAnimStyle";
+        style.textContent = `@keyframes slideInDown { from { opacity: 0; transform: translateX(-50%) translateY(-24px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }`;
+        document.head.appendChild(style);
+    }
+
+    document.body.appendChild(toast);
+
+    // Auto-dismiss after 7 seconds
+    setTimeout(() => {
+        toast.style.transition = "opacity 0.5s ease";
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 500);
+    }, 7000);
+}

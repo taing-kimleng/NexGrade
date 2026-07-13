@@ -52,6 +52,10 @@ class AIRequest(BaseModel):
     flashcard_count: int | None = 12
 
 
+class TokenRequest(BaseModel):
+    token: str
+
+
 class ShareRequest(BaseModel):
     visibility: str = "private"
     subject_tag: str | None = None
@@ -217,7 +221,8 @@ def signup(payload: SignupRequest):
                         "full_name": payload.full_name,
                         "university": payload.university or "",
                         "major": payload.major or "",
-                    }
+                    },
+                    "email_redirect_to": "https://nexgrade-eta.vercel.app/",
                 },
             }
         )
@@ -241,7 +246,7 @@ def signup(payload: SignupRequest):
 
         return {
             "success": True,
-            "message": "Account created. If email confirmation is enabled, please confirm your email before logging in.",
+            "message": "Account created! Please check your email and click the confirmation link to activate your account.",
             "user": {"id": user.id, "email": user.email} if user else None,
         }
     except Exception as error:
@@ -293,6 +298,45 @@ def login(payload: LoginRequest):
         }
     except Exception as error:
         return error_response(f"Login failed. {friendly_supabase_error(error)}", status.HTTP_401_UNAUTHORIZED)
+
+
+@app.post("/auth/verify-token")
+def verify_token(payload: TokenRequest):
+    """Validates a Supabase access_token (e.g., from email confirmation) and returns the user."""
+    try:
+        supabase, error = get_supabase_or_error()
+        if error:
+            return error
+
+        response = supabase.auth.get_user(payload.token)
+        if not response or not response.user:
+            return error_response("Invalid or expired token.", status.HTTP_401_UNAUTHORIZED)
+
+        user = response.user
+        full_name = ""
+        try:
+            profile_res = supabase.table("profiles").select("full_name").eq("id", user.id).limit(1).execute()
+            if profile_res.data:
+                full_name = profile_res.data[0].get("full_name") or ""
+        except Exception:
+            pass
+
+        if not full_name:
+            full_name = (user.user_metadata or {}).get("full_name") or ""
+
+        is_admin = (user.email or "").lower() == ADMIN_EMAIL.lower()
+
+        return {
+            "success": True,
+            "user": {
+                "id": user.id,
+                "email": user.email,
+                "full_name": full_name,
+                "is_admin": is_admin,
+            },
+        }
+    except Exception as error:
+        return error_response(f"Token verification failed. {friendly_supabase_error(error)}", status.HTTP_401_UNAUTHORIZED)
 
 
 @app.get("/profile")
