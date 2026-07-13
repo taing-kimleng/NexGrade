@@ -246,7 +246,7 @@ def signup(payload: SignupRequest):
 
         return {
             "success": True,
-            "message": "Account created! Please check your email and click the confirmation link to activate your account.",
+            "message": "Account created! You can now sign in.",
             "user": {"id": user.id, "email": user.email} if user else None,
         }
     except Exception as error:
